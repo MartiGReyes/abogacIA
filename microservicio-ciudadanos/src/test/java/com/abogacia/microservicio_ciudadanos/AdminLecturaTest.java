@@ -57,6 +57,7 @@ class AdminLecturaTest {
     static class Config {
         @Bean CiudadanoRepository cuentas() { return mock(CiudadanoRepository.class); }
         @Bean VerificacionIdentidadRepository verificaciones() { return mock(VerificacionIdentidadRepository.class); }
+        @Bean AuditoriaCuentaRepository auditoria() { return mock(AuditoriaCuentaRepository.class); }
         @Bean PasswordEncoder passwords() { return new BCryptPasswordEncoder(); }
     }
     @Autowired WebApplicationContext context;
@@ -166,7 +167,7 @@ class AdminLecturaTest {
         var filas = java.util.stream.LongStream.rangeClosed(11, 18).mapToObj(id -> {
             var c = cuenta(); c.setIdCiudadano(id); return c;
         }).toList();
-        when(cuentas.buscarAdmin(anyString(), any(Pageable.class)))
+        when(cuentas.buscarAdmin(anyString(), anyString(), any(Pageable.class)))
             .thenReturn(new PageImpl<>(filas, PageRequest.of(1, 10), 18));
         String body = mvc.perform(get(BASE).header("Authorization", admin()).param("q", " Ana%_! ")
                 .param("pagina", "1").param("tamano", "10"))
@@ -178,16 +179,16 @@ class AdminLecturaTest {
             .andExpect(jsonPath("$.contenido[0].estadoIdentidad").value("APROBADA"))
             .andReturn().getResponse().getContentAsString();
         assertFalse(body.contains("SECRET")); assertFalse(body.contains("private@example.com")); assertFalse(body.contains("12345678"));
-        verify(cuentas).buscarAdmin(eq("%ana!%!_!!%"), eq(PageRequest.of(1, 10, Sort.by("apellido", "nombre", "idCiudadano"))));
+        verify(cuentas).buscarAdmin(eq("%ana!%!_!!%"), eq(""), eq(PageRequest.of(1, 10, Sort.by("apellido", "nombre", "idCiudadano"))));
         verifyNoMoreInteractions(cuentas); verifyNoInteractions(verificaciones);
     }
 
     @Test void citizenListingHasDefaultsAndHandlesEmptyResults() throws Exception {
-        when(cuentas.buscarAdmin(eq(""), any(Pageable.class))).thenReturn(Page.empty());
+        when(cuentas.buscarAdmin(eq(""), eq(""), any(Pageable.class))).thenReturn(Page.empty());
         mvc.perform(get(BASE).header("Authorization", admin())).andExpect(status().isOk())
             .andExpect(jsonPath("$.contenido").isEmpty()).andExpect(jsonPath("$.total").value(0))
             .andExpect(jsonPath("$.tamano").value(10));
-        verify(cuentas).buscarAdmin(eq(""), eq(PageRequest.of(0, 10, Sort.by("apellido", "nombre", "idCiudadano"))));
+        verify(cuentas).buscarAdmin(eq(""), eq(""), eq(PageRequest.of(0, 10, Sort.by("apellido", "nombre", "idCiudadano"))));
     }
 
     @Test void invalidCitizenSearchDoesNotReachRepository() throws Exception {

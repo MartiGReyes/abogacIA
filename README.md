@@ -50,7 +50,7 @@ Las tablas nuevas (`contacto_whatsapp`, `caso_profesional`, `whatsapp_autorizaci
 
 ## Para quien desarrolla
 
-- Detalle de Docker, variables y comandos: [DOCKER.md](DOCKER.md).
-- Registro de abogados, Didit y padrón: [ABOGADOS.md](ABOGADOS.md).
-- Login, ciudadanos y seguridad: [AUTENTICACION.md](AUTENTICACION.md).
+- Detalle de Docker, variables y comandos: [DOCKER.md](docs/DOCKER.md).
+- Registro de abogados, Didit y padrón: [ABOGADOS.md](docs/ABOGADOS.md).
+- Login, ciudadanos y seguridad: [AUTENTICACION.md](docs/AUTENTICACION.md).
 - `.env` contiene secretos y **nunca** se sube al repositorio (está en `.gitignore`); `.env.example` es la plantilla.

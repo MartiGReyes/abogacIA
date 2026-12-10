@@ -21,7 +21,7 @@ class AdminEntornoSchemaTest {
         try {
             var metadata = new MetadataSources(registry)
                 .addAnnotatedClass(AbogadoRegistrado.class).addAnnotatedClass(Estado.class)
-                .addAnnotatedClass(VerificacionIdentidad.class).addAnnotatedClass(Padron.class).addAnnotatedClass(PadronEvidencia.class)
+                .addAnnotatedClass(VerificacionIdentidad.class).addAnnotatedClass(AuditoriaCuenta.class).addAnnotatedClass(Padron.class).addAnnotatedClass(PadronEvidencia.class)
                 .getMetadataBuilder().applyPhysicalNamingStrategy(new PhysicalNamingStrategySnakeCaseImpl()).build();
             int count = 0;
             for (var namespace : metadata.getDatabase().getNamespaces()) {
@@ -36,7 +36,7 @@ class AdminEntornoSchemaTest {
                     count++;
                 }
             }
-            assertEquals(6, count);
+            assertEquals(7, count);
         } finally { StandardServiceRegistryBuilder.destroy(registry); }
     }
 }

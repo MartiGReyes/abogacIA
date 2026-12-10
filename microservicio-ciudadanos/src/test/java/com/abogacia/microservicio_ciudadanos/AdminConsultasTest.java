@@ -41,7 +41,7 @@ class AdminConsultasTest {
                         assertDoesNotThrow(() -> session.createQuery(query.countQuery(), Long.class)); count++;
                     }
                 }
-                assertEquals(3, count);
+                assertEquals(5, count); // + listado de verificaciones (US37) y su conteo
             }
         } finally { StandardServiceRegistryBuilder.destroy(registry); }
     }

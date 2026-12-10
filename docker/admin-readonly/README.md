@@ -3,7 +3,7 @@
 > Se conservan el proyecto, volumen y credenciales existentes. El nombre histórico del archivo y los usuarios `*_reader` no cambia.
 > Para volúmenes nuevos, `init/02-enable-gestion.sql` aplica los permisos después del esquema.
 > Para el volumen existente, ese mismo script se aplica una vez con el propietario EP06 y guardas de base/datos sintéticos.
-> Las descripciones de solo lectura que siguen documentan la fase original. Ver también `ADMIN-GESTION.md` en la raíz.
+> Las descripciones de solo lectura que siguen documentan la fase original. Ver también `docs/ADMIN-GESTION.md`.
 
 # Propuesta EP06 — entorno aislado de administración
 

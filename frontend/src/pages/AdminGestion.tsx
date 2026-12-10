@@ -1,69 +1,91 @@
 import { useEffect, useState } from 'react'
+import { useLocation } from 'react-router-dom'
+import { Icon, Modal } from '../product/UI'
 import { adminService } from '../services/adminService.js'
+import { ESTADOS_CUENTA, ErrorConsulta, EstadoBadge, Historial, Paginacion, SinResultados, etiqueta, nombreCompleto, useConsulta, type Movimiento, type Tipo } from './adminComun'
 
-type Tipo = 'ciudadanos' | 'abogados'
 type Cuenta = { id: number; nombre: string | null; apellido: string | null; estadoCuenta: string }
 type Listado = { contenido: Cuenta[]; total: number; paginas: number }
 type Resumen = { matriculasAlmacenadas: number; filas: number; versiones: string[] }
 type Importacion = { filas: number; matriculas: number; retiradas: number; versionArchivo: string }
 
-export function AccionCuenta({ tipo, cuenta, actualizado }: { tipo: Tipo; cuenta: Cuenta; actualizado: () => void }) {
+/** US35/US36: suspender o rehabilitar con confirmación explícita. La autorización real la decide el backend. */
+export function AccionCuenta({ tipo, cuenta, actualizado }: { tipo: Tipo; cuenta: Cuenta; actualizado: (mensaje: string) => void }) {
   const [confirmando, setConfirmando] = useState(false)
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState('')
   const accion = cuenta.estadoCuenta === 'SUSPENDIDO' ? 'rehabilitar' : 'suspender'
-  if (!['REGISTRADO', 'PENDIENTE', 'SUSPENDIDO'].includes(cuenta.estadoCuenta)) return <p className="text-xs mt-2">Sin acciones para este estado.</p>
+  if (!['REGISTRADO', 'PENDIENTE', 'SUSPENDIDO'].includes(cuenta.estadoCuenta)) return <span className="ui-muted text-sm">Sin acciones para este estado</span>
   async function ejecutar() {
     if (ocupado) return
     setOcupado(true); setError('')
-    try { await adminService.cambiarCuenta(tipo, cuenta.id, accion, true); setConfirmando(false); actualizado() }
-    catch (e) { setError(e instanceof Error ? e.message : 'No se pudo completar la operación.') }
+    try {
+      const r = await adminService.cambiarCuenta(tipo, cuenta.id, accion, true)
+      setConfirmando(false)
+      actualizado(accion === 'suspender'
+        ? `La cuenta de ${nombreCompleto(cuenta)} fue suspendida correctamente.`
+        : `La cuenta de ${nombreCompleto(cuenta)} fue rehabilitada. Estado actual: ${etiqueta('cuenta', r.estadoCuenta)}.`)
+    } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo completar la operación.') }
     finally { setOcupado(false) }
   }
-  return <div className="mt-3 space-y-2">
-    {!confirmando ? <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setError(''); setConfirmando(true) }}>{accion === 'suspender' ? 'Suspender cuenta' : 'Rehabilitar cuenta'}</button> : <div className="border border-line rounded-lg p-3" role="group" aria-label="Confirmar cambio de cuenta">
-      <p>¿Confirmás {accion} la cuenta de {cuenta.nombre || 'Sin nombre'} {cuenta.apellido} (#{cuenta.id})?</p>
-      <p className="text-xs mt-1">{accion === 'suspender' ? 'Se bloqueará el acceso de esta cuenta mientras esté suspendida.' : 'Se volverán a comprobar los requisitos de registro y la matrícula, si corresponde. La cuenta puede quedar pendiente.'}</p>
-      <div className="flex flex-wrap gap-2 mt-2"><button type="button" className="btn btn-primary btn-sm" disabled={ocupado} onClick={() => void ejecutar()}>{ocupado ? 'Guardando…' : 'Confirmar'}</button><button type="button" className="btn btn-secondary btn-sm" disabled={ocupado} onClick={() => setConfirmando(false)}>Cancelar</button></div>
-    </div>}
-    {error && <p role="alert">{error}</p>}
-  </div>
+  return <>
+    <button type="button" className={`btn btn-sm ${accion === 'suspender' ? 'btn-danger' : 'btn-primary'}`} onClick={() => { setError(''); setConfirmando(true) }}>
+      {accion === 'suspender' ? 'Suspender' : 'Rehabilitar'}<span className="sr-only"> la cuenta de {nombreCompleto(cuenta)}</span></button>
+    {confirmando && <Modal title={accion === 'suspender' ? 'Confirmar suspensión' : 'Confirmar rehabilitación'} onClose={() => { if (!ocupado) setConfirmando(false) }}>
+      <div className="admin-confirm" role="group" aria-label="Confirmar cambio de cuenta">
+        <p>¿Confirmás {accion} la cuenta de <strong>{nombreCompleto(cuenta)}</strong> ({tipo === 'abogados' ? 'abogado' : 'ciudadano'})?</p>
+        <p className="ui-muted">{accion === 'suspender'
+          ? 'El usuario no podrá iniciar sesión ni realizar operaciones, aunque ya tenga una sesión abierta. Sus datos se conservan y la cuenta puede rehabilitarse más adelante.'
+          : 'El usuario podrá volver a iniciar sesión. Se vuelven a comprobar los requisitos de registro (y la matrícula, si es abogado); si falta alguno, la cuenta queda pendiente. No se modifica ningún dato.'}</p>
+        <p className="admin-footnote">La operación queda registrada con la fecha y el administrador responsable.</p>
+        {error && <p role="alert" className="admin-alert admin-alert--error">{error}</p>}
+        <div className="admin-confirm-actions">
+          <button type="button" className="btn btn-secondary" disabled={ocupado} onClick={() => setConfirmando(false)}>Cancelar</button>
+          <button type="button" className={`btn ${accion === 'suspender' ? 'btn-danger-solid' : 'btn-primary'}`} disabled={ocupado} onClick={() => void ejecutar()}>{ocupado ? 'Guardando…' : accion === 'suspender' ? 'Sí, suspender' : 'Sí, rehabilitar'}</button>
+        </div>
+      </div>
+    </Modal>}
+  </>
+}
+
+function HistorialCuenta({ tipo, cuenta, cerrar }: { tipo: Tipo; cuenta: Cuenta; cerrar: () => void }) {
+  const historial = useConsulta<Movimiento[]>(signal => adminService.historial(tipo, cuenta.id, signal), [tipo, cuenta.id])
+  return <Modal title={`Historial de ${nombreCompleto(cuenta)}`} onClose={cerrar}><Historial recurso={historial} /></Modal>
 }
 
 export function AdminUsuarios() {
+  const { search } = useLocation()
+  const estadoUrl = new URLSearchParams(search).get('estado') || ''
   const [tipo, setTipo] = useState<Tipo>('ciudadanos')
   const [texto, setTexto] = useState('')
-  const [filtros, setFiltros] = useState({ q: '', pagina: 0 })
-  const [revision, setRevision] = useState(0)
-  const [lista, setLista] = useState<Listado | null>(null)
-  const [cargando, setCargando] = useState(true)
-  const [error, setError] = useState('')
+  const [filtros, setFiltros] = useState({ q: '', estado: (ESTADOS_CUENTA as readonly string[]).includes(estadoUrl) ? estadoUrl : '', pagina: 0 })
   const [mensaje, setMensaje] = useState('')
-  function recargar() { setCargando(true); setError(''); setRevision(r => r + 1) }
-  useEffect(() => {
-    const controller = new AbortController()
-    adminService[tipo]({ ...filtros, tamano: 20 }, controller.signal).then(datos => {
-      if (!controller.signal.aborted) { setLista(datos); setCargando(false) }
-    }).catch(e => { if (!controller.signal.aborted) { setError(e.message); setCargando(false) } })
-    return () => controller.abort()
-  }, [tipo, filtros, revision])
-  return <><h2 className="text-xl font-semibold mb-3">Suspender y rehabilitar usuarios</h2>
-    <p className="mb-4 text-ink-2">La suspensión es temporal. La rehabilitación conserva las verificaciones y no reactiva cuentas dadas de baja.</p>
-    <form className="flex flex-wrap gap-3 items-end mb-5" onSubmit={e => { e.preventDefault(); setCargando(true); setError(''); setFiltros({ q: texto.trim(), pagina: 0 }); setMensaje('') }}>
-      <label>Tipo de cuenta<select className="field block" value={tipo} onChange={e => { setCargando(true); setError(''); setTipo(e.target.value as Tipo); setTexto(''); setLista(null); setFiltros({ q: '', pagina: 0 }); setMensaje('') }}><option value="ciudadanos">Ciudadanos</option><option value="abogados">Abogados</option></select></label>
-      <label>Nombre o apellido<input className="field block" maxLength={100} value={texto} onChange={e => setTexto(e.target.value)} /></label>
-      <button type="submit" className="btn btn-primary">Buscar usuarios</button>
-      <button type="button" className="btn btn-secondary" onClick={recargar}>Actualizar listado</button>
+  const [historial, setHistorial] = useState<Cuenta | null>(null)
+  const lista = useConsulta<Listado>(signal => adminService[tipo]({ ...filtros, tamano: 20 }, signal), [tipo, filtros])
+  return <>
+    <div className="admin-section-head"><div><h2>Suspender y rehabilitar usuarios</h2><p className="ui-muted">Localizá la cuenta de un ciudadano o abogado. La suspensión es temporal y conserva todos sus datos.</p></div></div>
+    <form className="card admin-filters" role="search" onSubmit={e => { e.preventDefault(); setMensaje(''); setFiltros({ ...filtros, q: texto.trim(), pagina: 0 }) }}>
+      <label>Tipo de cuenta<select className="field w-full" value={tipo} onChange={e => { setTipo(e.target.value as Tipo); setTexto(''); setMensaje(''); setFiltros({ q: '', estado: filtros.estado, pagina: 0 }) }}><option value="ciudadanos">Ciudadanos</option><option value="abogados">Abogados</option></select></label>
+      <label className="admin-filters-search">Nombre o apellido<input className="field w-full" maxLength={100} value={texto} onChange={e => setTexto(e.target.value)} /></label>
+      <label>Estado de cuenta<select className="field w-full" value={filtros.estado} onChange={e => { setMensaje(''); setFiltros({ ...filtros, estado: e.target.value, pagina: 0 }) }}><option value="">Todos</option>{ESTADOS_CUENTA.map(v => <option key={v} value={v}>{etiqueta('cuenta', v)}</option>)}</select></label>
+      <div className="admin-filters-actions"><button type="submit" className="btn btn-primary"><Icon name="search" />Buscar usuarios</button></div>
     </form>
-    {mensaje && <p role="status" className="mb-3">{mensaje}</p>}
-    {cargando && <p role="status">Cargando usuarios…</p>}
-    {error && <p role="alert">{error}</p>}
-    {!cargando && !error && lista && <><p className="mb-3">{lista.total} resultados</p>
-      {!lista.contenido.length ? <p>No se encontraron usuarios.</p> : <div className="overflow-x-auto"><table className="w-full text-left text-sm"><caption className="sr-only">Gestión de cuentas de {tipo}</caption><thead><tr>{['Usuario', 'Estado de cuenta', 'Acciones'].map(t => <th key={t} className="p-3 border-b border-line" scope="col">{t}</th>)}</tr></thead><tbody>
-        {lista.contenido.map(c => <tr key={`${tipo}-${c.id}`}><td className="p-3">{c.nombre || 'Sin nombre'} {c.apellido} <span className="text-ink-2">#{c.id}</span></td><td className="p-3">{c.estadoCuenta}</td><td className="p-3"><AccionCuenta tipo={tipo} cuenta={c} actualizado={() => { setMensaje('Operación completada. Se actualizó el estado de la cuenta.'); recargar() }} /></td></tr>)}
-      </tbody></table></div>}
-      <div className="flex gap-3 items-center my-5" aria-label="Paginación de usuarios"><button type="button" className="btn btn-secondary btn-sm" disabled={filtros.pagina === 0} onClick={() => { setCargando(true); setFiltros(f => ({ ...f, pagina: f.pagina - 1 })) }}>Anterior</button><span>Página {lista.paginas ? filtros.pagina + 1 : 0} de {lista.paginas}</span><button type="button" className="btn btn-secondary btn-sm" disabled={filtros.pagina + 1 >= lista.paginas} onClick={() => { setCargando(true); setFiltros(f => ({ ...f, pagina: f.pagina + 1 })) }}>Siguiente</button></div>
+    {mensaje && <p role="status" className="admin-alert admin-alert--success">{mensaje}</p>}
+    {lista.cargando && <p role="status">Cargando usuarios…</p>}
+    {lista.error && <ErrorConsulta mensaje={lista.error} reintentar={lista.recargar} />}
+    {lista.datos && !lista.error && <>
+      <p className="admin-count" role="status">{lista.datos.total} {lista.datos.total === 1 ? 'cuenta encontrada' : 'cuentas encontradas'}</p>
+      {!lista.datos.contenido.length ? <SinResultados>No se encontraron usuarios para estos criterios.</SinResultados> : <div className="admin-table-wrap"><table className="admin-table"><caption className="sr-only">Gestión de cuentas de {tipo}</caption>
+        <thead><tr>{['Usuario', 'Estado de cuenta', 'Acciones'].map(t => <th key={t} scope="col">{t}</th>)}</tr></thead>
+        <tbody>{lista.datos.contenido.map(c => <tr key={`${tipo}-${c.id}`}>
+          <td data-label="Usuario"><strong>{nombreCompleto(c)}</strong></td>
+          <td data-label="Estado de cuenta"><EstadoBadge tipo="cuenta" valor={c.estadoCuenta} /></td>
+          <td><div className="admin-row-actions"><AccionCuenta tipo={tipo} cuenta={c} actualizado={m => { setMensaje(m); lista.recargar() }} />
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setHistorial(c)}>Historial<span className="sr-only"> de {nombreCompleto(c)}</span></button></div></td>
+        </tr>)}</tbody></table></div>}
+      <Paginacion pagina={filtros.pagina} paginas={lista.datos.paginas} cambiar={pagina => setFiltros({ ...filtros, pagina })} etiqueta="Paginación de usuarios" />
     </>}
+    {historial && <HistorialCuenta tipo={tipo} cuenta={historial} cerrar={() => setHistorial(null)} />}
   </>
 }
 

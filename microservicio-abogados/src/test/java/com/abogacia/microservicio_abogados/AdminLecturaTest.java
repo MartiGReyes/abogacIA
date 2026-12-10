@@ -57,6 +57,7 @@ class AdminLecturaTest {
     static class Config {
         @Bean AbogadoRepository cuentas() { return mock(AbogadoRepository.class); }
         @Bean VerificacionIdentidadRepository verificaciones() { return mock(VerificacionIdentidadRepository.class); }
+        @Bean AuditoriaCuentaRepository auditoria() { return mock(AuditoriaCuentaRepository.class); }
         @Bean PasswordEncoder passwords() { return new BCryptPasswordEncoder(); }
     }
     @Autowired WebApplicationContext context;
@@ -170,7 +171,7 @@ class AdminLecturaTest {
             .param("estado", "REGISTRADO").param("identidad", "APROBADA").param("matricula", "VALIDADA")
             .param("pagina", "1").param("tamano", "10"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(11)).andExpect(jsonPath("$.paginas").value(2))
-            .andExpect(jsonPath("$.contenido[0].length()").value(8))
+            .andExpect(jsonPath("$.contenido[0].length()").value(10))
             .andExpect(jsonPath("$.contenido[0].id").value(7)).andExpect(jsonPath("$.contenido[0].estadoMatricula").value("VALIDADA"))
             .andExpect(jsonPath("$.contenido[0].dni").doesNotExist()).andReturn().getResponse().getContentAsString();
         assertFalse(body.contains("SECRET")); assertFalse(body.contains("private@example.com"));
@@ -190,6 +191,39 @@ class AdminLecturaTest {
         when(cuentas.buscarAdmin(eq(""), eq(""), eq(""), eq(""), any(Pageable.class))).thenReturn(Page.empty());
         mvc.perform(get(BASE).header("Authorization", admin())).andExpect(status().isOk())
             .andExpect(jsonPath("$.contenido").isEmpty()).andExpect(jsonPath("$.total").value(0));
+    }
+
+    @Test void lawyerDetailShowsProfessionalDataWithoutSensitiveFields() throws Exception {
+        var cuenta = cuenta(); cuenta.setNroMatricula("10-123"); cuenta.setEspecialidades(List.of("Laboral", "Familia"));
+        cuenta.setValidacionMatricula("VALIDADA"); cuenta.setMatriculaVerificada(true);
+        when(cuentas.findById(7L)).thenReturn(Optional.of(cuenta));
+        String body = mvc.perform(get(BASE + "/7").header("Authorization", admin()))
+            .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(jsonPath("$.nroMatricula").value("10-123"))
+            .andExpect(jsonPath("$.especialidades[0]").value("Familia"))
+            .andExpect(jsonPath("$.estadoCuenta").value("REGISTRADO"))
+            .andExpect(jsonPath("$.dni").doesNotExist()).andExpect(jsonPath("$.mail").doesNotExist())
+            .andReturn().getResponse().getContentAsString();
+        assertFalse(body.contains("SECRET")); assertFalse(body.contains("private@example.com")); assertFalse(body.contains("12345678"));
+        mvc.perform(get(BASE + "/99").header("Authorization", admin())).andExpect(status().isNotFound());
+        for (String rol : Arrays.asList("CIUDADANO", "ABOGADO"))
+            mvc.perform(get(BASE + "/7").header("Authorization", "Bearer " + token(rol, false, false))).andExpect(status().isForbidden());
+    }
+    @Test void verificationListingFiltersByResultAndRejectsUnknownStates() throws Exception {
+        var fila = mock(AbogadoRepository.VerificacionFila.class);
+        when(fila.getId()).thenReturn(7L); when(fila.getNombre()).thenReturn("Persona"); when(fila.getApellido()).thenReturn("Sintética");
+        when(fila.getResultado()).thenReturn("PENDIENTE"); when(fila.getEstadoCuenta()).thenReturn("PENDIENTE");
+        when(cuentas.buscarVerificacionesAdmin(anyString(), anyString(), any(Pageable.class)))
+            .thenReturn(new PageImpl<>(List.of(fila), PageRequest.of(0, 20), 1));
+        mvc.perform(get(BASE + "/verificaciones").header("Authorization", admin()).param("q", "Per").param("resultado", "PENDIENTE"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
+            .andExpect(jsonPath("$.contenido[0].resultado").value("PENDIENTE"))
+            .andExpect(jsonPath("$.contenido[0].estadoSesion").value("SIN_SESION"))
+            .andExpect(jsonPath("$.contenido[0].url").doesNotExist());
+        verify(cuentas).buscarVerificacionesAdmin(eq("%per%"), eq("PENDIENTE"), eq(PageRequest.of(0, 20)));
+        mvc.perform(get(BASE + "/verificaciones").header("Authorization", admin()).param("resultado", "MANUAL")).andExpect(status().isBadRequest());
+        mvc.perform(post(BASE + "/verificaciones").header("Authorization", admin())).andExpect(status().isForbidden());
+        mvc.perform(get(BASE + "/verificaciones").header("Authorization", "Bearer " + token("ABOGADO", false, false))).andExpect(status().isForbidden());
     }
 
     @Test void administrationDoesNotRegisterInTheIsolatedRecommendationsProfile() {

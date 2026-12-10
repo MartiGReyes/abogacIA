@@ -18,8 +18,9 @@ import java.util.*;
 public class AdminLecturaController {
     private final AbogadoRepository cuentas;
     private final VerificacionIdentidadRepository verificaciones;
-    public AdminLecturaController(AbogadoRepository cuentas, VerificacionIdentidadRepository verificaciones) {
-        this.cuentas = cuentas; this.verificaciones = verificaciones;
+    private final AuditoriaCuentaRepository auditoria;
+    public AdminLecturaController(AbogadoRepository cuentas, VerificacionIdentidadRepository verificaciones, AuditoriaCuentaRepository auditoria) {
+        this.cuentas = cuentas; this.verificaciones = verificaciones; this.auditoria = auditoria;
     }
 
     public record Conteo(String estado, long cantidad) {}
@@ -47,8 +48,18 @@ public class AdminLecturaController {
             local == null ? null : local.consentimientoFecha));
     }
 
-    public record AbogadoFila(Long id, String nombre, String apellido, String estadoCuenta,
-        String estadoIdentidad, String estadoMatricula, Boolean matriculaVerificada, java.time.LocalDate fechaRegistro) {}
+    public record AbogadoFila(Long id, String nombre, String apellido, String nroMatricula, List<String> especialidades,
+        String estadoCuenta, String estadoIdentidad, String estadoMatricula, Boolean matriculaVerificada, java.time.LocalDate fechaRegistro) {}
+    /** US34: detalle profesional. Sin DNI, correo, teléfono, contraseñas, tokens, URLs de Didit ni documentos. */
+    public record AbogadoDetalle(Long id, String nombre, String apellido, String nroMatricula, String colegioProfesional,
+        String provincia, String localidad, List<String> especialidades, Integer aniosExperiencia, String estadoCuenta,
+        String estadoIdentidad, String estadoMatricula, Boolean matriculaVerificada, Boolean correoConfirmado,
+        java.time.LocalDate fechaRegistro) {}
+    public record Movimiento(String accion, String estadoAnterior, String estadoResultante, Instant fecha, String administrador) {}
+    public record VerificacionFila(Long id, String nombre, String apellido, String estadoCuenta, String resultado,
+        String estadoSesion, Instant inicio, Instant ultimaConsulta) {}
+    public record Verificaciones(List<VerificacionFila> contenido, int pagina, int tamano, long total, int paginas) {}
+    private static final Set<String> RESULTADOS = Set.of("", "PENDIENTE", "APROBADA", "RECHAZADA");
     public record Listado(List<AbogadoFila> contenido, int pagina, int tamano, long total, int paginas) {}
 
     @GetMapping
@@ -64,9 +75,52 @@ public class AdminLecturaController {
         var resultado = cuentas.buscarAdmin(patron, estado.trim(), identidad.trim(), matricula.trim(),
             PageRequest.of(pagina, tamano, Sort.by("apellido", "nombre", "idAbogado")));
         var filas = resultado.getContent().stream().map(a -> new AbogadoFila(a.getIdAbogado(), a.getNombre(), a.getApellido(),
+            a.getNroMatricula(), especialidades(a),
             a.getEstado() == null ? "SIN_ESTADO" : a.getEstado().getNombreEstado(),
             a.getVerificacionDni(), a.getValidacionMatricula(), a.getMatriculaVerificada(), a.getFechaRegistro())).toList();
         return lectura(new Listado(filas, pagina, tamano, resultado.getTotalElements(), resultado.getTotalPages()));
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<AbogadoDetalle> detalle(@PathVariable Long id) {
+        if (id == null || id <= 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Identificador inválido.");
+        var a = cuentas.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Cuenta no encontrada."));
+        return lectura(new AbogadoDetalle(a.getIdAbogado(), a.getNombre(), a.getApellido(), a.getNroMatricula(),
+            a.getColegioProfesional(), a.getProvincia(), a.getLocalidad(), especialidades(a), a.getAniosExperiencia(),
+            a.getEstado() == null ? "SIN_ESTADO" : a.getEstado().getNombreEstado(), a.getVerificacionDni(),
+            a.getValidacionMatricula(), a.getMatriculaVerificada(), a.getCorreoConfirmado(), a.getFechaRegistro()));
+    }
+
+    /** US35/US36: suspensiones y rehabilitaciones registradas, de la más reciente a la más antigua. */
+    @GetMapping("/{id}/historial")
+    public ResponseEntity<List<Movimiento>> historial(@PathVariable Long id) {
+        if (id == null || id <= 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Identificador inválido.");
+        if (!cuentas.existsById(id)) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Cuenta no encontrada.");
+        return lectura(auditoria.findTop50ByIdCuentaOrderByFechaDescIdDesc(id).stream()
+            .map(m -> new Movimiento(m.getAccion(), m.getEstadoAnterior(), m.getEstadoResultante(), m.getFecha(), m.getAdministrador())).toList());
+    }
+
+    /** US37: listado de verificaciones con búsqueda por usuario y filtro por resultado. Solo lectura. */
+    @GetMapping("/verificaciones")
+    public ResponseEntity<Verificaciones> verificaciones(@RequestParam(defaultValue = "") String q,
+            @RequestParam(defaultValue = "") String resultado,
+            @RequestParam(defaultValue = "0") int pagina, @RequestParam(defaultValue = "20") int tamano) {
+        if (pagina < 0 || pagina > 100000 || tamano < 1 || tamano > 100 || q.length() > 100 || !RESULTADOS.contains(resultado.trim()))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Filtros o paginación inválidos.");
+        var datos = cuentas.buscarVerificacionesAdmin(patron(q), resultado.trim(), PageRequest.of(pagina, tamano));
+        var filas = datos.getContent().stream().map(v -> new VerificacionFila(v.getId(), v.getNombre(), v.getApellido(),
+            v.getEstadoCuenta() == null ? "SIN_ESTADO" : v.getEstadoCuenta(), v.getResultado(),
+            v.getEstadoSesion() == null ? "SIN_SESION" : v.getEstadoSesion(), v.getInicio(), v.getUltimaConsulta())).toList();
+        return lectura(new Verificaciones(filas, pagina, tamano, datos.getTotalElements(), datos.getTotalPages()));
+    }
+
+    private static String patron(String q) {
+        String texto = q.trim().toLowerCase(Locale.ROOT);
+        return texto.isEmpty() ? "" : "%" + texto.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+    }
+
+    private static List<String> especialidades(com.abogacia.microservicio_abogados.entity.AbogadoRegistrado a) {
+        return a.getEspecialidades() == null ? List.of() : a.getEspecialidades().stream().sorted().toList();
     }
 
     private static <T> ResponseEntity<T> lectura(T body) {

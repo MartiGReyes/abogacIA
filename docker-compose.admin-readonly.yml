@@ -70,7 +70,7 @@ services:
       JWT_TTL_SECONDS: "900"
       CIUDADANOS_URL: http://ciudadanos-admin-test:8080
       ABOGADOS_URL: http://abogados-admin-test:8082
-      ADMIN_MAIL: admin.ep06@example.com
+      ADMIN_MAIL: ${EP06_ADMIN_MAIL:-admin.ep06@example.com}
       ADMIN_PASSWORD_HASH: ${EP06_ADMIN_HASH:?Preparar hash BCrypt ADMIN de prueba}
     networks: [ep06-private]
     depends_on: [ciudadanos-admin-test, abogados-admin-test]

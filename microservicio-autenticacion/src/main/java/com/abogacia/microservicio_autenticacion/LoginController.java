@@ -73,10 +73,13 @@ public class LoginController {
             case ADMIN -> validarAdmin(request);
         };
         Instant now = Instant.now();
-        JwtClaimsSet claims = JwtClaimsSet.builder().issuer("abogacia-auth").subject(id)
+        var builder = JwtClaimsSet.builder().issuer("abogacia-auth").subject(id)
                 .issuedAt(now).expiresAt(now.plusSeconds(ttl))
                 .claim("rol", request.tipoCuenta().name())
-                .claim("cuenta", request.tipoCuenta().name()+":"+id).build();
+                .claim("cuenta", request.tipoCuenta().name()+":"+id);
+        // US35/US36: identifica al administrador responsable en la auditoría de cuentas.
+        if (request.tipoCuenta() == TipoCuenta.ADMIN) builder.claim("correo", adminMail.trim().toLowerCase(java.util.Locale.ROOT));
+        JwtClaimsSet claims = builder.build();
         String token = encoder.encode(JwtEncoderParameters.from(
                 JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();
         return new LoginResponse(token, request.tipoCuenta().name(), id);

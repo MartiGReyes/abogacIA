@@ -37,6 +37,7 @@ class SuspensionCuentaTest {
     @Autowired RegistrarAbogadoGestor registro;
     @Autowired AdministrarCuentaGestor administracion;
     @Autowired PadronEvidenciaRepository evidencias;
+    @Autowired AuditoriaCuentaRepository auditoria;
     @Value("${JWT_SECRET}") String secret;
     String jwt(String subject, String rol) {
         var encoder = new NimbusJwtEncoder(new ImmutableSecret<>(new SecretKeySpec(java.util.Base64.getDecoder().decode(secret), "HmacSHA256")));
@@ -49,7 +50,13 @@ class SuspensionCuentaTest {
         registro.iniciar(solicitud);
         var pendiente = cuentas.findByDni("99001002").orElseThrow();
         Long id = pendiente.getIdAbogado();
-        administracion.cambiar(id, true);
+        administracion.cambiar(id, true, "admin@abogacia.test");
+        var registro0 = auditoria.findTop50ByIdCuentaOrderByFechaDescIdDesc(id);
+        assertEquals(1, registro0.size());
+        assertEquals("SUSPENSION", registro0.get(0).getAccion());
+        assertEquals("PENDIENTE", registro0.get(0).getEstadoAnterior());
+        assertEquals("admin@abogacia.test", registro0.get(0).getAdministrador());
+        assertNotNull(registro0.get(0).getFecha());
         var error = assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> registro.iniciar(solicitud));
         assertEquals(409, error.getStatusCode().value());
         assertEquals("SUSPENDIDO", cuentas.findById(id).orElseThrow().getEstado().getNombreEstado());
@@ -80,5 +87,13 @@ class SuspensionCuentaTest {
         mvc.perform(post(route+"/rehabilitar").header("Authorization",admin).contentType("application/json").content("{\"confirmacion\":true}"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.estadoCuenta").value("REGISTRADO"));
         mvc.perform(get("/api/abogados/me").header("Authorization",userJwt)).andExpect(status().isOk());
+        mvc.perform(get(route+"/historial").header("Authorization",admin)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(2))
+            .andExpect(jsonPath("$[0].accion").value("REHABILITACION"))
+            .andExpect(jsonPath("$[0].estadoAnterior").value("SUSPENDIDO"))
+            .andExpect(jsonPath("$[0].administrador").value("admin"))
+            .andExpect(jsonPath("$[1].accion").value("SUSPENSION"))
+            .andExpect(jsonPath("$[1].fecha").isNotEmpty());
+        mvc.perform(get(route+"/historial").header("Authorization",userJwt)).andExpect(status().isForbidden());
     }
 }

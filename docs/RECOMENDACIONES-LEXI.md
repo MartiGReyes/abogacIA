@@ -2,7 +2,7 @@
 
 Actualización: el entorno PostgreSQL separado, el esquema, la carga idempotente y
 el lector exclusivo de desarrollo ya están preparados. **No se desplegaron ni se
-ejecutó SQL.** Ver [docker/abogados-dev/README.md](docker/abogados-dev/README.md)
+ejecutó SQL.** Ver [docker/abogados-dev/README.md](../docker/abogados-dev/README.md)
 para las protecciones y los comandos del proyecto aislado en localhost:5175.
 
 ## Código implementado

@@ -18,6 +18,8 @@ DO $$ BEGIN
 END $$;
 GRANT SELECT, INSERT, UPDATE ON public.estado TO ep06_ciudadanos_reader;
 GRANT UPDATE ON public.ciudadano TO ep06_ciudadanos_reader;
+GRANT INSERT ON public.auditoria_cuenta TO ep06_ciudadanos_reader;
+GRANT USAGE, SELECT ON SEQUENCE public.auditoria_cuenta_id_auditoria_seq TO ep06_ciudadanos_reader;
 GRANT USAGE, SELECT ON SEQUENCE public.estado_id_estado_seq TO ep06_ciudadanos_reader;
 ALTER ROLE ep06_ciudadanos_reader IN DATABASE ep06_ciudadanos_test SET default_transaction_read_only = off;
 COMMIT;
@@ -34,6 +36,8 @@ DO $$ BEGIN
 END $$;
 GRANT SELECT, INSERT, UPDATE ON public.estado TO ep06_abogados_reader;
 GRANT UPDATE ON public.abogados_registrados TO ep06_abogados_reader;
+GRANT INSERT ON public.auditoria_cuenta TO ep06_abogados_reader;
+GRANT USAGE, SELECT ON SEQUENCE public.auditoria_cuenta_id_auditoria_seq TO ep06_abogados_reader;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.padron, public.padron_evidencia TO ep06_abogados_reader;
 GRANT USAGE, SELECT ON SEQUENCE public.estado_id_estado_seq, public.padron_evidencia_id_seq TO ep06_abogados_reader;
 ALTER ROLE ep06_abogados_reader IN DATABASE ep06_abogados_test SET default_transaction_read_only = off;

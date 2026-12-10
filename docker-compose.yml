@@ -1,5 +1,5 @@
 # PostgreSQL + los tres microservicios. La configuración se lee de .env (copiar desde .env.example).
-# Uso: docker compose up --build    |    Ver DOCKER.md
+# Uso: docker compose up --build    |    Ver docs/DOCKER.md
 name: abogacia
 
 x-interno: &interno

@@ -16,8 +16,9 @@ import java.util.*;
 public class AdminLecturaController {
     private final CiudadanoRepository cuentas;
     private final VerificacionIdentidadRepository verificaciones;
-    public AdminLecturaController(CiudadanoRepository cuentas, VerificacionIdentidadRepository verificaciones) {
-        this.cuentas = cuentas; this.verificaciones = verificaciones;
+    private final AuditoriaCuentaRepository auditoria;
+    public AdminLecturaController(CiudadanoRepository cuentas, VerificacionIdentidadRepository verificaciones, AuditoriaCuentaRepository auditoria) {
+        this.cuentas = cuentas; this.verificaciones = verificaciones; this.auditoria = auditoria;
     }
 
     public record Conteo(String estado, long cantidad) {}
@@ -26,15 +27,19 @@ public class AdminLecturaController {
         Instant inicio, Instant ultimaConsulta, Instant consentimientoFecha) {}
     public record CiudadanoFila(Long id, String nombre, String apellido, String estadoCuenta, String estadoIdentidad) {}
     public record Listado(List<CiudadanoFila> contenido, int pagina, int tamano, long total, int paginas) {}
+    public record Movimiento(String accion, String estadoAnterior, String estadoResultante, Instant fecha, String administrador) {}
+    public record VerificacionFila(Long id, String nombre, String apellido, String estadoCuenta, String resultado,
+        String estadoSesion, Instant inicio, Instant ultimaConsulta) {}
+    public record Verificaciones(List<VerificacionFila> contenido, int pagina, int tamano, long total, int paginas) {}
+    private static final Set<String> RESULTADOS = Set.of("", "PENDIENTE", "APROBADA", "RECHAZADA");
 
     @GetMapping
     public ResponseEntity<Listado> ciudadanos(@RequestParam(defaultValue = "") String q,
+            @RequestParam(defaultValue = "") String estado,
             @RequestParam(defaultValue = "0") int pagina, @RequestParam(defaultValue = "10") int tamano) {
-        if (pagina < 0 || pagina > 100000 || tamano < 1 || tamano > 100 || q.length() > 100)
+        if (pagina < 0 || pagina > 100000 || tamano < 1 || tamano > 100 || q.length() > 100 || estado.length() > 40)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Búsqueda o paginación inválida.");
-        String texto = q.trim().toLowerCase(Locale.ROOT);
-        String patron = texto.isEmpty() ? "" : "%" + texto.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
-        var resultado = cuentas.buscarAdmin(patron, PageRequest.of(pagina, tamano, Sort.by("apellido", "nombre", "idCiudadano")));
+        var resultado = cuentas.buscarAdmin(patron(q), estado.trim(), PageRequest.of(pagina, tamano, Sort.by("apellido", "nombre", "idCiudadano")));
         var filas = resultado.getContent().stream().map(c -> new CiudadanoFila(c.getIdCiudadano(), c.getNombre(), c.getApellido(),
             c.getEstado() == null ? "SIN_ESTADO" : c.getEstado().getNombreEstado(), c.getVerificacionDni())).toList();
         return lectura(new Listado(filas, pagina, tamano, resultado.getTotalElements(), resultado.getTotalPages()));
@@ -58,6 +63,34 @@ public class AdminLecturaController {
             local == null ? "SIN_SESION" : local.estado,
             local == null ? null : local.inicio, local == null ? null : local.ultimaConsulta,
             local == null ? null : local.consentimientoFecha));
+    }
+
+    /** US35/US36: suspensiones y rehabilitaciones registradas, de la más reciente a la más antigua. */
+    @GetMapping("/{id}/historial")
+    public ResponseEntity<List<Movimiento>> historial(@PathVariable Long id) {
+        if (id == null || id <= 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Identificador inválido.");
+        if (!cuentas.existsById(id)) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Cuenta no encontrada.");
+        return lectura(auditoria.findTop50ByIdCuentaOrderByFechaDescIdDesc(id).stream()
+            .map(m -> new Movimiento(m.getAccion(), m.getEstadoAnterior(), m.getEstadoResultante(), m.getFecha(), m.getAdministrador())).toList());
+    }
+
+    /** US37: listado de verificaciones con búsqueda por usuario y filtro por resultado. Solo lectura. */
+    @GetMapping("/verificaciones")
+    public ResponseEntity<Verificaciones> verificaciones(@RequestParam(defaultValue = "") String q,
+            @RequestParam(defaultValue = "") String resultado,
+            @RequestParam(defaultValue = "0") int pagina, @RequestParam(defaultValue = "20") int tamano) {
+        if (pagina < 0 || pagina > 100000 || tamano < 1 || tamano > 100 || q.length() > 100 || !RESULTADOS.contains(resultado.trim()))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Filtros o paginación inválidos.");
+        var datos = cuentas.buscarVerificacionesAdmin(patron(q), resultado.trim(), PageRequest.of(pagina, tamano));
+        var filas = datos.getContent().stream().map(v -> new VerificacionFila(v.getId(), v.getNombre(), v.getApellido(),
+            v.getEstadoCuenta() == null ? "SIN_ESTADO" : v.getEstadoCuenta(), v.getResultado(),
+            v.getEstadoSesion() == null ? "SIN_SESION" : v.getEstadoSesion(), v.getInicio(), v.getUltimaConsulta())).toList();
+        return lectura(new Verificaciones(filas, pagina, tamano, datos.getTotalElements(), datos.getTotalPages()));
+    }
+
+    private static String patron(String q) {
+        String texto = q.trim().toLowerCase(Locale.ROOT);
+        return texto.isEmpty() ? "" : "%" + texto.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
     }
 
     private static <T> ResponseEntity<T> lectura(T body) {

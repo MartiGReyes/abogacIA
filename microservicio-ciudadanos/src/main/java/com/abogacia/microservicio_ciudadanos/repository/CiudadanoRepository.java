@@ -8,16 +8,46 @@ import java.util.Optional;
 public interface CiudadanoRepository extends JpaRepository<Ciudadano, Long> {
 
     @org.springframework.data.jpa.repository.Query(value = """
-        select c from Ciudadano c left join fetch c.estado
-        where :q = '' or lower(coalesce(c.nombre, '')) like :q escape '!'
-            or lower(coalesce(c.apellido, '')) like :q escape '!'
+        select c from Ciudadano c left join fetch c.estado e
+        where (:q = '' or lower(coalesce(c.nombre, '')) like :q escape '!'
+            or lower(coalesce(c.apellido, '')) like :q escape '!')
+        and (:estado = '' or e.nombreEstado = :estado)
         """, countQuery = """
-        select count(c) from Ciudadano c
-        where :q = '' or lower(coalesce(c.nombre, '')) like :q escape '!'
-            or lower(coalesce(c.apellido, '')) like :q escape '!'
+        select count(c) from Ciudadano c left join c.estado e
+        where (:q = '' or lower(coalesce(c.nombre, '')) like :q escape '!'
+            or lower(coalesce(c.apellido, '')) like :q escape '!')
+        and (:estado = '' or e.nombreEstado = :estado)
         """)
     org.springframework.data.domain.Page<Ciudadano> buscarAdmin(
         @org.springframework.data.repository.query.Param("q") String q,
+        @org.springframework.data.repository.query.Param("estado") String estado,
+        org.springframework.data.domain.Pageable pagina);
+
+    /** US37: verificaciones de identidad registradas localmente (resultado oficial recibido de Didit). */
+    interface VerificacionFila {
+        Long getId(); String getNombre(); String getApellido(); String getEstadoCuenta();
+        String getResultado(); String getEstadoSesion(); java.time.Instant getInicio(); java.time.Instant getUltimaConsulta();
+    }
+    @org.springframework.data.jpa.repository.Query(value = """
+        select c.idCiudadano as id, c.nombre as nombre, c.apellido as apellido, e.nombreEstado as estadoCuenta,
+            coalesce(c.verificacionDni, 'PENDIENTE') as resultado, v.estado as estadoSesion,
+            v.inicio as inicio, v.ultimaConsulta as ultimaConsulta
+        from Ciudadano c left join c.estado e left join VerificacionIdentidad v on v.idCiudadano = c.idCiudadano
+        where (c.verificacionDni is not null or v.idCiudadano is not null)
+        and (:q = '' or lower(coalesce(c.nombre, '')) like :q escape '!'
+            or lower(coalesce(c.apellido, '')) like :q escape '!')
+        and (:resultado = '' or coalesce(c.verificacionDni, 'PENDIENTE') = :resultado)
+        order by v.ultimaConsulta desc nulls last, c.apellido, c.nombre, c.idCiudadano
+        """, countQuery = """
+        select count(c) from Ciudadano c left join VerificacionIdentidad v on v.idCiudadano = c.idCiudadano
+        where (c.verificacionDni is not null or v.idCiudadano is not null)
+        and (:q = '' or lower(coalesce(c.nombre, '')) like :q escape '!'
+            or lower(coalesce(c.apellido, '')) like :q escape '!')
+        and (:resultado = '' or coalesce(c.verificacionDni, 'PENDIENTE') = :resultado)
+        """)
+    org.springframework.data.domain.Page<VerificacionFila> buscarVerificacionesAdmin(
+        @org.springframework.data.repository.query.Param("q") String q,
+        @org.springframework.data.repository.query.Param("resultado") String resultado,
         org.springframework.data.domain.Pageable pagina);
 
     interface ConteoEstado { String getEstado(); long getCantidad(); }

@@ -44,6 +44,7 @@ class AdminGestionTest extends AdminLecturaTest {
         @Bean CiudadanoRepository cuentas() { return mock(CiudadanoRepository.class); }
         @Bean EstadoRepository estados() { return mock(EstadoRepository.class); }
         @Bean VerificacionIdentidadRepository verificaciones() { return mock(VerificacionIdentidadRepository.class); }
+        @Bean AuditoriaCuentaRepository auditoria() { return mock(AuditoriaCuentaRepository.class); }
         @Bean PasswordEncoder passwords() { return new BCryptPasswordEncoder(); }
     }
     @Autowired EstadoRepository estados;

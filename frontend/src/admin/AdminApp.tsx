@@ -10,7 +10,7 @@ function Workspace() {
   const navigate = useNavigate()
   const sesion = useSesion()
   return <div className="min-h-screen bg-[#f7f2e7] text-[#102247] legacy-page">
-    <header className="flex justify-between gap-4 p-4"><a href="http://localhost:5173/">abogacIA</a>
+    <header className="flex justify-between gap-4 p-4"><a href={import.meta.env.VITE_PUBLIC_APP_URL || "http://localhost:5173/"}>abogacIA</a>
       {sesion && <button className="btn btn-secondary" onClick={() => { cerrarSesion(); navigate('/admin/iniciar-sesion') }}>Cerrar sesión</button>}</header>
     <Routes>
       <Route path="/admin/iniciar-sesion" element={<LoginPage admin navigate={() => navigate('/admin')} />} />

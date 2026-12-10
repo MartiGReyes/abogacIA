@@ -1,0 +1,28 @@
+# Azure Container Apps: sitio público. nginx:alpine reemplaza ${...} al arrancar (envsubst de /etc/nginx/templates).
+# Los backends tienen ingreso interno; el navegador solo habla con este origen.
+server {
+    listen 80;
+    root /usr/share/nginx/html;
+    index index.html;
+    client_max_body_size 8m;
+    proxy_ssl_server_name on;
+    proxy_next_upstream off;
+
+    location /api/auth/ { proxy_pass ${AUTENTICACION_URL}; proxy_set_header Host $proxy_host; }
+    location /api/ciudadanos/ { proxy_pass ${CIUDADANOS_URL}; proxy_set_header Host $proxy_host; }
+    location /api/abogados/ { proxy_pass ${ABOGADOS_URL}; proxy_set_header Host $proxy_host; client_max_body_size 9m; }
+    # El panel de administración se publica aparte (abogacia-admin); acá no se exponen sus endpoints.
+    location /api/admin/ { return 404; }
+
+    location = /api/lexi/orientacion {
+        proxy_pass ${LEXI_WEBHOOK_URL};
+        proxy_set_header Host $proxy_host;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 65s;
+    }
+
+    location / { try_files $uri $uri/ /index.html; }
+    location /assets/ { expires 30d; add_header Cache-Control "public, immutable"; }
+}

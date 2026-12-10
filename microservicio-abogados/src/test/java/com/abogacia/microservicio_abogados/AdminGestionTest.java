@@ -44,6 +44,7 @@ class AdminGestionTest extends AdminLecturaTest {
         @Bean AbogadoRepository cuentas() { return mock(AbogadoRepository.class); }
         @Bean EstadoRepository estados() { return mock(EstadoRepository.class); }
         @Bean VerificacionIdentidadRepository verificaciones() { return mock(VerificacionIdentidadRepository.class); }
+        @Bean AuditoriaCuentaRepository auditoria() { return mock(AuditoriaCuentaRepository.class); }
         @Bean PasswordEncoder passwords() { return new BCryptPasswordEncoder(); }
         @Bean com.abogacia.microservicio_abogados.padron.ValidarMatricula matriculas() { return mock(com.abogacia.microservicio_abogados.padron.ValidarMatricula.class); }
         @Bean com.abogacia.microservicio_abogados.padron.ImportarPadron importar() { return mock(com.abogacia.microservicio_abogados.padron.ImportarPadron.class); }

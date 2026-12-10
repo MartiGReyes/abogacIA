@@ -21,7 +21,7 @@ class AdminEntornoSchemaTest {
         try {
             var metadata = new MetadataSources(registry)
                 .addAnnotatedClass(Ciudadano.class).addAnnotatedClass(Estado.class)
-                .addAnnotatedClass(VerificacionIdentidad.class)
+                .addAnnotatedClass(VerificacionIdentidad.class).addAnnotatedClass(AuditoriaCuenta.class)
                 .getMetadataBuilder().applyPhysicalNamingStrategy(new PhysicalNamingStrategySnakeCaseImpl()).build();
             int count = 0;
             for (var namespace : metadata.getDatabase().getNamespaces()) {
@@ -36,7 +36,7 @@ class AdminEntornoSchemaTest {
                     count++;
                 }
             }
-            assertEquals(3, count);
+            assertEquals(4, count);
         } finally { StandardServiceRegistryBuilder.destroy(registry); }
     }
 }

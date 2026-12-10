@@ -1,6 +1,6 @@
 # Arranque seguro de los backends
 
-Actualización posterior: los tres backends habituales ya se actualizaron bajo autorización específica. Ver [ACTUALIZACION-BACKENDS-SEGUROS.md](ACTUALIZACION-BACKENDS-SEGUROS.md) para el estado actual. Lo que sigue documenta la etapa original de implementación y pruebas aisladas.
+Actualización posterior: los tres backends habituales ya se actualizaron bajo autorización específica. Ver [ACTUALIZACION-BACKENDS-SEGUROS.md](../ACTUALIZACION-BACKENDS-SEGUROS.md) para el estado actual. Lo que sigue documenta la etapa original de implementación y pruebas aisladas.
 
 Fecha: 14/11/2026, America/Buenos_Aires. Las evidencias Docker usan UTC del 15/11.
 
@@ -109,7 +109,7 @@ Rutas relativas a este proyecto:
 
 Los dos archivos de configuración de tests existentes habilitan explícitamente desarrollo y estados para conservar las pruebas H2 anteriores. Esa configuración no se empaqueta en los JAR de ejecución.
 
-Los 12 archivos preexistentes modificados tienen respaldo previo en `../.private-bootstrap-seguro/`, manteniendo su ruta relativa. Se verificaron su existencia y hashes. El manifiesto [archivos.json](docker/arranque-seguro/archivos.json) registra hashes anteriores y posteriores de los 23 archivos de código/configuración/tests de esta etapa. Los cambios previos de Lexi, catálogo, autenticación y dashboard se conservaron.
+Los 12 archivos preexistentes modificados tienen respaldo previo en `../.private-bootstrap-seguro/`, manteniendo su ruta relativa. Se verificaron su existencia y hashes. El manifiesto [archivos.json](../docker/arranque-seguro/archivos.json) registra hashes anteriores y posteriores de los 23 archivos de código/configuración/tests de esta etapa. Los cambios previos de Lexi, catálogo, autenticación y dashboard se conservaron.
 
 ## Pruebas
 
@@ -148,7 +148,7 @@ f431c904e8789be70fcd3d49320d25b5c61dedef7c7d1748e2babadc3fea23bd
 
 También permanecieron idénticos los contadores `n_tup_ins`, `n_tup_upd` y `n_tup_del` de todas las tablas. Se revisaron logs SQL desde el arranque seguro: cero sentencias de escritura y cero errores. Las operaciones `COPY ... TO stdout` de pg_dump son lecturas y se excluyeron del conteo de escrituras. La observación superó el primer intervalo de reconciliación programada.
 
-Evidencia sin contraseñas, tokens ni claves: [resultados.json](docker/arranque-seguro/resultados.json). Configuración sintética, scripts y evidencias detalladas están en `../.private-bootstrap-seguro/integracion/`; no copiar sus secretos o cuentas al entorno habitual.
+Evidencia sin contraseñas, tokens ni claves: [resultados.json](../docker/arranque-seguro/resultados.json). Configuración sintética, scripts y evidencias detalladas están en `../.private-bootstrap-seguro/integracion/`; no copiar sus secretos o cuentas al entorno habitual.
 
 ### Errores encontrados y resueltos durante la prueba
 

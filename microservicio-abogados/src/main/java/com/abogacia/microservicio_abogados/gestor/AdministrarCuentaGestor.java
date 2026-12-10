@@ -13,14 +13,16 @@ import org.springframework.http.HttpStatus;
 public class AdministrarCuentaGestor {
     private final AbogadoRepository cuentas;
     private final EstadoRepository estados;
+    private final AuditoriaCuentaRepository auditoria;
     private final com.abogacia.microservicio_abogados.padron.ValidarMatricula matriculas;
-    public AdministrarCuentaGestor(AbogadoRepository cuentas, EstadoRepository estados, com.abogacia.microservicio_abogados.padron.ValidarMatricula matriculas) {
-        this.cuentas = cuentas; this.estados = estados; this.matriculas = matriculas;
+    public AdministrarCuentaGestor(AbogadoRepository cuentas, EstadoRepository estados, AuditoriaCuentaRepository auditoria, com.abogacia.microservicio_abogados.padron.ValidarMatricula matriculas) {
+        this.cuentas = cuentas; this.estados = estados; this.auditoria = auditoria; this.matriculas = matriculas;
     }
     public record Resultado(Long id, String estadoCuenta) {}
 
     @Transactional
-    public Resultado cambiar(Long id, boolean suspender) {
+    public Resultado cambiar(Long id, boolean suspender, String administrador) {
+        if (administrador == null || administrador.isBlank()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No se pudo identificar al administrador.");
         if (id == null || id <= 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Identificador inválido.");
         var registrado = estados.bloquearAdministracion().orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "Falta el estado REGISTRADO."));
         var c = cuentas.findByIdForUpdate(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Cuenta no encontrada."));
@@ -44,6 +46,9 @@ public class AdministrarCuentaGestor {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "Falta el estado PENDIENTE.")));
         }
         cuentas.saveAndFlush(c);
-        return new Resultado(id, c.getEstado().getNombreEstado());
+        String resultante = c.getEstado().getNombreEstado();
+        auditoria.save(new com.abogacia.microservicio_abogados.entity.AuditoriaCuenta(id, suspender ? "SUSPENSION" : "REHABILITACION",
+            actual, resultante, java.time.Instant.now(), administrador.trim()));
+        return new Resultado(id, resultante);
     }
 }

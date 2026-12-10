@@ -44,8 +44,8 @@ test('rutas administrativas protegen el contenido y muestran formularios y carga
     const { render } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
     for (const sesion of [null, { rol: 'CIUDADANO', expiresAt: Date.now() + 60000 }, { rol: 'ABOGADO', expiresAt: Date.now() + 60000 }]) {
         assert.ok(!render(sesion, 'panel').includes('cuentas en total'));
-        assert.ok(!render(sesion, 'abogados').includes('Nombre o apellido'));
-        assert.ok(!render(sesion, 'identidad').includes('Buscar cuentas'));
+        assert.ok(!render(sesion, 'abogados').includes('Nombre, apellido o matrícula'));
+        assert.ok(!render(sesion, 'identidad').includes('Buscar verificaciones'));
         assert.ok(!render(sesion, 'usuarios').includes('Buscar usuarios'));
         assert.ok(!render(sesion, 'padron').includes('Archivo del padrón'));
     }
@@ -54,18 +54,21 @@ test('rutas administrativas protegen el contenido y muestran formularios y carga
     assert.match(panel, /Panel de control/);
     assert.equal((panel.match(/Cargando indicadores/g) || []).length, 2);
     const listado = render(admin, 'abogados');
-    for (const label of ['Nombre o apellido', 'Estado de cuenta', 'Identidad', 'Matrícula', 'Resultados por página', 'Cargando abogados']) assert.ok(listado.includes(label));
+    for (const label of ['Nombre, apellido o matrícula', 'Estado de cuenta', 'Identidad', 'Matrícula', 'Resultados por página', 'Cargando abogados']) assert.ok(listado.includes(label));
     assert.match(render(admin, 'usuarios'), /Buscar usuarios/);
+    assert.match(render(admin, 'usuarios'), /Estado de cuenta/);
+    for (const kpi of ['Ciudadanos registrados', 'Abogados registrados', 'Cuentas activas', 'Suspendidas', 'Dadas de baja']) assert.ok(panel.includes(kpi), kpi);
     assert.match(render(admin, 'padron'), /Archivo del padrón/);
     assert.match(render(admin, 'padron'), /Confirmo que quiero reemplazar/);
     const previous = globalThis.window;
     globalThis.window = { location: { search: '' } };
     try {
         const identidad = render(admin, 'identidad');
-        assert.match(identidad, /No inicia verificaciones/);
+        assert.match(identidad, /no inicia verificaciones ni modifica resultados/);
+        assert.match(identidad, /Resultado/);
         assert.match(identidad, /Nombre o apellido/);
-        assert.match(identidad, /Buscar cuentas/);
-        assert.match(identidad, /Buscando cuentas/);
+        assert.match(identidad, /Buscar verificaciones/);
+        assert.match(identidad, /Buscando verificaciones/);
         assert.ok(!identidad.includes('Identificador de cuenta'));
         assert.ok(!identidad.includes('iframe'));
     } finally { globalThis.window = previous; }

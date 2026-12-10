@@ -1,6 +1,6 @@
 # Mejoras de interfaz en la aplicación principal
 
-Estado posterior: el frontend habitual ya fue actualizado con autorización específica. Ver [DESPLIEGUE-MEJORAS-INTERFAZ.md](DESPLIEGUE-MEJORAS-INTERFAZ.md). Lo siguiente documenta la etapa de implementación y sus pruebas previas al despliegue.
+Estado posterior: el frontend habitual ya fue actualizado con autorización específica. Ver [DESPLIEGUE-MEJORAS-INTERFAZ.md](../DESPLIEGUE-MEJORAS-INTERFAZ.md). Lo siguiente documenta la etapa de implementación y sus pruebas previas al despliegue.
 
 Fecha: 15/11/2026.
 
@@ -12,7 +12,7 @@ Se inspeccionaron el dashboard, las traducciones, el estado de conversación/con
 
 El frontend administrativo principal sí existe: `pages/Admin.tsx` y `pages/AdminGestion.tsx`, montados bajo `/admin` y sus subrutas. Se trabajó en ese panel; no se accedió a EP06 ni se copió su interfaz.
 
-Antes de editar se respaldaron los archivos afectados. Los 15 archivos preexistentes modificados tienen copia verificable en `../.private-mejoras-interfaz-20261115/`. El manifiesto [archivos.json](integracion/mejoras-interfaz/archivos.json) registra hashes anteriores/posteriores y archivos nuevos. Los cambios anteriores del proyecto se conservaron; no se sustituyeron archivos por versiones de otro entorno.
+Antes de editar se respaldaron los archivos afectados. Los 15 archivos preexistentes modificados tienen copia verificable en `../.private-mejoras-interfaz-20261115/`. El manifiesto [archivos.json](../integracion/mejoras-interfaz/archivos.json) registra hashes anteriores/posteriores y archivos nuevos. Los cambios anteriores del proyecto se conservaron; no se sustituyeron archivos por versiones de otro entorno.
 
 ## 1. Reportes del abogado
 
@@ -20,7 +20,7 @@ Antes de editar se respaldaron los archivos afectados. Los 15 archivos preexiste
 - Se actualizaron las traducciones equivalentes en los seis idiomas disponibles, conservando las claves internas.
 - Se mantienen `/panel/estadisticas`, el estado interno `statistics`, los endpoints, filtros, permisos e indicadores existentes.
 
-Evidencia: [escritorio](integracion/mejoras-interfaz/reportes-escritorio.png), [celular](integracion/mejoras-interfaz/reportes-celular.png).
+Evidencia: [escritorio](../integracion/mejoras-interfaz/reportes-escritorio.png), [celular](../integracion/mejoras-interfaz/reportes-celular.png).
 
 ## 2. Contacto desde Lexi
 
@@ -39,7 +39,7 @@ Una consulta nueva retira inmediatamente las recomendaciones anteriores y revoca
 
 El contacto desde el catálogo sigue mostrando su campo libre habitual, sin exigir orientación de Lexi. El consentimiento explícito se conserva y se invalida al editar los extractos o el mensaje. El usuario debe pulsar «Abrir WhatsApp» y confirmar allí el envío; no se envían mensajes automáticamente. La copia consentida en Mis consultas mantiene el mecanismo existente.
 
-Evidencia de los dos apartados: [escritorio](integracion/mejoras-interfaz/resumenes-escritorio.png), [celular](integracion/mejoras-interfaz/resumenes-celular.png).
+Evidencia de los dos apartados: [escritorio](../integracion/mejoras-interfaz/resumenes-escritorio.png), [celular](../integracion/mejoras-interfaz/resumenes-celular.png).
 
 ## 3. Administración
 
@@ -51,7 +51,7 @@ Se actualizó el contenedor visual existente `AdminProtegido` y se añadieron es
 
 Se conservan las rutas administrativas, el guard de sesión/rol ADMIN, las condiciones de solo lectura y todas las funciones existentes: indicadores, listado/filtros, gestión de usuarios, padrón y consulta local de identidad. `AdminGestion.tsx`, servicios administrativos y controles de acceso no se modificaron. No se agregaron operaciones administrativas.
 
-Evidencia: [escritorio](integracion/mejoras-interfaz/admin-escritorio.png), [celular](integracion/mejoras-interfaz/admin-celular.png).
+Evidencia: [escritorio](../integracion/mejoras-interfaz/admin-escritorio.png), [celular](../integracion/mejoras-interfaz/admin-celular.png).
 
 ## 4. Valoraciones con estrellas
 
@@ -65,7 +65,7 @@ El editor existente presenta cinco iconos SVG de estrella. Los controles nativos
 
 No se crearon valoraciones reales ni se modificó el backend o la elegibilidad para valorar.
 
-Evidencia: [escritorio](integracion/mejoras-interfaz/estrellas-escritorio.png), [celular](integracion/mejoras-interfaz/estrellas-celular.png).
+Evidencia: [escritorio](../integracion/mejoras-interfaz/estrellas-escritorio.png), [celular](../integracion/mejoras-interfaz/estrellas-celular.png).
 
 ## Archivos modificados
 
@@ -111,7 +111,7 @@ Las pruebas ejecutaron **el mismo código de `frontend/` y sus rutas reales** en
 
 Las primeras ejecuciones ajustaron selectores a las etiquetas reales («Consultar» y campos obligatorios) y al menú duplicado de Reportes. En el filtro administrativo del emulador móvil Chromium se utilizó el envío accesible mediante Enter para evitar un desfase de coordenadas del viewport virtual; en escritorio se comprobó el botón Buscar. No se agregó una excepción al producto para superar las pruebas. Las pruebas anteriores que conservaban ofertas viejas se actualizaron al nuevo comportamiento requerido, manteniendo el historial de mensajes.
 
-Evidencia resumida: [resultados.json](integracion/mejoras-interfaz/resultados.json). Logs completos, respaldos y capturas originales: `../.private-mejoras-interfaz-20261115/`.
+Evidencia resumida: [resultados.json](../integracion/mejoras-interfaz/resultados.json). Logs completos, respaldos y capturas originales: `../.private-mejoras-interfaz-20261115/`.
 
 ## Límites y paso pendiente
 

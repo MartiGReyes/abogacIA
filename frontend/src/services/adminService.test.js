@@ -65,3 +65,27 @@ test('cancelación de consultas anteriores se propaga a la solicitud', async () 
     } });
     await assert.rejects(api.indicadores('ciudadanos', controller.signal), { name: 'AbortError' });
 });
+
+test('US34/US35/US37: ficha, historial y verificaciones apuntan al servicio correcto y validan parámetros', async () => {
+    const calls = [];
+    const api = crearServicioAdmin({ ciudadanos: 'http://c', abogados: 'http://a',
+        solicitar: async (url, options) => { calls.push({ url, options }); return Response.json(url.includes('historial') ? [] : { total: 0 }); },
+    });
+    await api.detalleAbogado(7);
+    await api.historial('ciudadanos', 3);
+    await api.historial('abogados', 4);
+    await api.verificaciones('ciudadanos', { q: 'Ana', resultado: 'PENDIENTE', pagina: 1, tamano: 20, token: 'NO' });
+    await api.ciudadanos({ estado: 'SUSPENDIDO' });
+    assert.equal(calls[0].url, 'http://a/api/admin/abogados/7');
+    assert.equal(calls[1].url, 'http://c/api/admin/ciudadanos/3/historial');
+    assert.equal(calls[2].url, 'http://a/api/admin/abogados/4/historial');
+    const v = new URL(calls[3].url);
+    assert.equal(v.pathname, '/api/admin/ciudadanos/verificaciones');
+    assert.equal(v.searchParams.get('resultado'), 'PENDIENTE');
+    assert.equal(v.searchParams.has('token'), false);
+    assert.equal(new URL(calls[4].url).searchParams.get('estado'), 'SUSPENDIDO');
+    assert.ok(calls.every(c => c.options.method === 'GET'));
+    assert.throws(() => api.detalleAbogado('7; drop'), /identificador/);
+    assert.throws(() => api.historial('admin', 1), /identificador/);
+    assert.throws(() => api.verificaciones('otros'), /inválido/);
+});

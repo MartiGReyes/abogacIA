@@ -79,10 +79,29 @@ export function crearServicioAdmin({ solicitar = fetchAutenticado,
         },
         ciudadanos(filtros = {}, signal) {
             const params = new URLSearchParams();
-            for (const campo of ['q', 'pagina', 'tamano']) {
+            for (const campo of ['q', 'estado', 'pagina', 'tamano']) {
                 if (filtros[campo] !== undefined && filtros[campo] !== '') params.set(campo, filtros[campo]);
             }
             return leer(ciudadanos, `ciudadanos?${params}`, signal);
+        },
+        /** US34: ficha profesional de un abogado, sin datos sensibles. */
+        detalleAbogado(id, signal) {
+            validarCuenta('abogados', id);
+            return leer(abogados, `abogados/${id}`, signal);
+        },
+        /** US35/US36: suspensiones y rehabilitaciones registradas para la cuenta. */
+        historial(tipo, id, signal) {
+            validarCuenta(tipo, id);
+            return leer(tipo === 'ciudadanos' ? ciudadanos : abogados, `${tipo}/${id}/historial`, signal);
+        },
+        /** US37: verificaciones de identidad registradas desde Didit. */
+        verificaciones(tipo, filtros = {}, signal) {
+            if (!['ciudadanos', 'abogados'].includes(tipo)) throw new Error('Tipo de cuenta inválido.');
+            const params = new URLSearchParams();
+            for (const campo of ['q', 'resultado', 'pagina', 'tamano']) {
+                if (filtros[campo] !== undefined && filtros[campo] !== '') params.set(campo, filtros[campo]);
+            }
+            return leer(tipo === 'ciudadanos' ? ciudadanos : abogados, `${tipo}/verificaciones?${params}`, signal);
         },
         identidad(tipo, id, signal) {
             if (!['ciudadanos', 'abogados'].includes(tipo) || !/^[1-9]\d*$/.test(String(id)) || !Number.isSafeInteger(Number(id)))

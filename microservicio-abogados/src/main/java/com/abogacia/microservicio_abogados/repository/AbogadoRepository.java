@@ -14,14 +14,16 @@ public interface AbogadoRepository extends JpaRepository<AbogadoRegistrado, Long
     @org.springframework.data.jpa.repository.Query(value = """
         select a from AbogadoRegistrado a left join fetch a.estado e
         where (:q = '' or lower(coalesce(a.nombre, '')) like :q escape '!'
-            or lower(coalesce(a.apellido, '')) like :q escape '!')
+            or lower(coalesce(a.apellido, '')) like :q escape '!'
+            or lower(coalesce(a.nroMatricula, '')) like :q escape '!')
         and (:estado = '' or e.nombreEstado = :estado)
         and (:identidad = '' or a.verificacionDni = :identidad)
         and (:matricula = '' or a.validacionMatricula = :matricula)
         """, countQuery = """
         select count(a) from AbogadoRegistrado a left join a.estado e
         where (:q = '' or lower(coalesce(a.nombre, '')) like :q escape '!'
-            or lower(coalesce(a.apellido, '')) like :q escape '!')
+            or lower(coalesce(a.apellido, '')) like :q escape '!'
+            or lower(coalesce(a.nroMatricula, '')) like :q escape '!')
         and (:estado = '' or e.nombreEstado = :estado)
         and (:identidad = '' or a.verificacionDni = :identidad)
         and (:matricula = '' or a.validacionMatricula = :matricula)
@@ -31,6 +33,33 @@ public interface AbogadoRepository extends JpaRepository<AbogadoRegistrado, Long
         @org.springframework.data.repository.query.Param("estado") String estado,
         @org.springframework.data.repository.query.Param("identidad") String identidad,
         @org.springframework.data.repository.query.Param("matricula") String matricula,
+        org.springframework.data.domain.Pageable pagina);
+
+    /** US37: verificaciones de identidad registradas localmente (resultado oficial recibido de Didit). */
+    interface VerificacionFila {
+        Long getId(); String getNombre(); String getApellido(); String getEstadoCuenta();
+        String getResultado(); String getEstadoSesion(); java.time.Instant getInicio(); java.time.Instant getUltimaConsulta();
+    }
+    @org.springframework.data.jpa.repository.Query(value = """
+        select a.idAbogado as id, a.nombre as nombre, a.apellido as apellido, e.nombreEstado as estadoCuenta,
+            coalesce(a.verificacionDni, 'PENDIENTE') as resultado, v.estado as estadoSesion,
+            v.inicio as inicio, v.ultimaConsulta as ultimaConsulta
+        from AbogadoRegistrado a left join a.estado e left join VerificacionIdentidad v on v.idAbogado = a.idAbogado
+        where (a.verificacionDni is not null or v.idAbogado is not null)
+        and (:q = '' or lower(coalesce(a.nombre, '')) like :q escape '!'
+            or lower(coalesce(a.apellido, '')) like :q escape '!')
+        and (:resultado = '' or coalesce(a.verificacionDni, 'PENDIENTE') = :resultado)
+        order by v.ultimaConsulta desc nulls last, a.apellido, a.nombre, a.idAbogado
+        """, countQuery = """
+        select count(a) from AbogadoRegistrado a left join VerificacionIdentidad v on v.idAbogado = a.idAbogado
+        where (a.verificacionDni is not null or v.idAbogado is not null)
+        and (:q = '' or lower(coalesce(a.nombre, '')) like :q escape '!'
+            or lower(coalesce(a.apellido, '')) like :q escape '!')
+        and (:resultado = '' or coalesce(a.verificacionDni, 'PENDIENTE') = :resultado)
+        """)
+    org.springframework.data.domain.Page<VerificacionFila> buscarVerificacionesAdmin(
+        @org.springframework.data.repository.query.Param("q") String q,
+        @org.springframework.data.repository.query.Param("resultado") String resultado,
         org.springframework.data.domain.Pageable pagina);
 
     @org.springframework.data.jpa.repository.Query("""

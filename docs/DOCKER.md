@@ -1,6 +1,6 @@
 # Levantar los microservicios con Docker
 
-> **Forma simple (sin comandos):** doble clic en `iniciar.bat`, `ver-codigos.bat` y `detener.bat`. Ver [README.md](README.md). `iniciar.bat` crea `.env` desde `.env.example` con secretos aleatorios y valores de desarrollo (`ABOGADOS_CORREO_CONSOLA=true`, `DIDIT_PRIVACY_READY=true`, aviso `0.1-dev`), pide la API Key de Didit y ejecuta `docker compose up -d --build --wait`. Los scripts están en `scripts/`.
+> **Forma simple (sin comandos):** doble clic en `iniciar.bat`, `ver-codigos.bat` y `detener.bat`. Ver [README.md](../README.md). `iniciar.bat` crea `.env` desde `.env.example` con secretos aleatorios y valores de desarrollo (`ABOGADOS_CORREO_CONSOLA=true`, `DIDIT_PRIVACY_READY=true`, aviso `0.1-dev`), pide la API Key de Didit y ejecuta `docker compose up -d --build --wait`. Los scripts están en `scripts/`.
 
 `docker-compose.yml` levanta PostgreSQL, los tres microservicios y el frontend (compilado con Node y servido con nginx en el puerto 5173). Para desarrollar el frontend con recarga en caliente se puede seguir usando `npm.cmd run dev`, deteniendo antes el contenedor `frontend` (`docker compose stop frontend`) porque usa el mismo puerto.
 
@@ -56,6 +56,8 @@ React 19 + Vite + Tailwind CSS v4 + TypeScript, con el diseño de Figma Make (na
 | Reconstruir un servicio tras cambiar código | `docker compose up -d --build abogados` |
 
 Los datos de PostgreSQL se guardan en el volumen `pgdata` y sobreviven a `docker compose down`. `init.sql` crea las bases, el esquema de cuentas y aplica la US07 al inicializar un volumen por primera vez. Sobre volúmenes existentes, aplicar el archivo `src/main/resources/db/cambio-correo-us07.sql` de cada microservicio a su base antes de actualizar ese servicio. Estos scripts conservan las filas existentes y pueden volver a ejecutarse.
+
+**Auditoría de administración (US35/US36):** los volúmenes creados antes de esta versión no tienen la tabla `auditoria_cuenta` y, como el esquema se valida al arrancar, ciudadanos y abogados no inician hasta crearla. Ejecutar una vez `./scripts/dev/Aplicar-MigracionAuditoria.ps1` (aplica `db/auditoria-cuenta-us35.sql` de cada microservicio; es idempotente) y después `docker compose up -d --build`. Los volúmenes nuevos ya la crean desde `init.sql`.
 
 ## Notas
 
