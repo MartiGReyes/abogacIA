@@ -44,4 +44,3 @@ Las pruebas nuevas utilizan repositorios simulados, JWT de prueba y Excel sinté
 - **US35/US36** `/admin/usuarios`: filtro por estado (`?estado=SUSPENDIDO` lista las suspendidas). Confirmación en un diálogo modal, mensaje de resultado e historial por cuenta. `GET /api/admin/ciudadanos` admite `estado`.
 - **US37** `/admin/identidad`: `GET /api/admin/{ciudadanos|abogados}/verificaciones?q=&resultado=APROBADA|RECHAZADA|PENDIENTE`. Incluye cuentas con resultado o sesión de Didit. Sin resultado definitivo se informa como PENDIENTE. Es solo lectura y no expone URL, sesión, referencia ni documentos. *Ver detalle* reutiliza `/{id}/identidad`.
 
-Prototipos de interfaz (capturas de la app real con datos ficticios): [docs/prototipos](prototipos/README.md).
