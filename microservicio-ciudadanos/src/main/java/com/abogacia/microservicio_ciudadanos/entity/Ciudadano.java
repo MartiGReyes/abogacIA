@@ -12,17 +12,16 @@ public class Ciudadano {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long idCiudadano;
 
-    @Column(nullable = false)
     private String nombre;
 
-    @Column(nullable = false)
     private String apellido;
 
     @Column(nullable = false, unique = true, length = 8)
     private String dni;
 
-    @Column(nullable = false)
     private LocalDate fechaNacimiento;
+
+    private String genero;
 
     private String direccion;
 
@@ -35,6 +34,20 @@ public class Ciudadano {
     private String contrasenaHash;
 
     private String codigoConfirmacion;
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(length = 254)
+    private String correoPendiente;
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private String tokenCorreoPendiente;
+
+    public String getCorreoPendiente() { return correoPendiente; }
+    public String getTokenCorreoPendiente() { return tokenCorreoPendiente; }
+    public void prepararCambioCorreo(String mail, String token) {
+        correoPendiente = mail;
+        tokenCorreoPendiente = token;
+    }
 
     @ManyToOne
     @JoinColumn(name = "id_estado", nullable = false)
@@ -54,6 +67,9 @@ public class Ciudadano {
     private String accesoRegistroHash;
 
     private java.time.Instant accesoRegistroVence;
+
+    public String getGenero() { return genero; }
+    public void setGenero(String genero) { this.genero = genero; }
 
     public Ciudadano() {
     }

@@ -5,7 +5,7 @@ import { Icon, Notice } from './ui'
 
 export interface Aviso { disponible: boolean; version: string; texto: string }
 export interface EstadoIdentidad {
-  cuenta: { estado: string; correoConfirmado: boolean; verificacionDni: string; validacionMatricula?: string }
+  cuenta: { estado: string; correoConfirmado: boolean; verificacionDni: string; validacionMatricula?: string; mail?: string }
   sesionEstado: string
   url: string | null
   puedeReintentar: boolean

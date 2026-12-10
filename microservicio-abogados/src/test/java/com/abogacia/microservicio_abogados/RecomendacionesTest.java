@@ -60,6 +60,30 @@ class RecomendacionesTest {
         mvc.perform(post("/api/abogados/recomendaciones")).andExpect(status().isForbidden());
         mvc.perform(get("/api/interno/abogados/privado")).andExpect(status().isUnauthorized());
     }
+    @Test void catalogoYRecomendacionOcultanElImporteSinEliminarlo() throws Exception {
+        var a = habilitado("reserva@profesional.local", "Derecho Civil");
+        a.setHonorarios(new java.math.BigDecimal("15000.50"));
+        a.setMostrarHonorarios(false);
+        a.setPrimeraConsultaGratis(true);
+        a.setProvinciaProfesional("Santa Fe");
+        a.setLocalidad("ROSARIO");
+        abogados.flush();
+        for (String ruta : List.of("/api/abogados/recomendaciones", "/api/abogados/catalogo")) {
+            var result = mvc.perform(get(ruta)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].provincia").value("Santa Fe"))
+                .andExpect(jsonPath("$[0].localidad").value("ROSARIO"))
+                .andExpect(jsonPath("$[0].primeraConsultaGratis").value(true))
+                .andReturn().getResponse().getContentAsString();
+            assertFalse(result.contains("\"honorarios\""));
+        }
+        assertEquals(new java.math.BigDecimal("15000.50"), a.getHonorarios());
+        a.setMostrarHonorarios(true);
+        a.setPrimeraConsultaGratis(false);
+        abogados.flush();
+        mvc.perform(get("/api/abogados/recomendaciones"))
+            .andExpect(jsonPath("$[0].honorarios").value(15000.50))
+            .andExpect(jsonPath("$[0].primeraConsultaGratis").value(false));
+    }
     @Test void sinEspecialidadesYFiltroInexistente() throws Exception {
         habilitado("general@profesional.local");
         mvc.perform(get("/api/abogados/recomendaciones"))

@@ -51,9 +51,10 @@ public class RecomendarAbogadosGestor {
                 == ValidarMatricula.Resultado.VALIDADA)
             .limit(limite)
             .map(a -> new AbogadoPublico(a.getIdAbogado(), a.getNombre(), a.getApellido(),
-                a.getEspecialidades().stream().sorted().toList(), a.getUbicacion(), a.getProvincia(),
+                a.getEspecialidades().stream().sorted().toList(), a.getUbicacion(), a.getProvinciaProfesional(),
                 a.getDescripcionProfesional(), a.getAniosExperiencia(), null,
-                null, null, null, true, false,contacto.disponible(a),contacto.mascara(a),a.getHonorarios()))
+                null, null, null, true, false,contacto.disponible(a),contacto.mascara(a),a.isMostrarHonorarios()?a.getHonorarios():null,
+                a.getLocalidad(),a.isMostrarHonorarios(),a.isPrimeraConsultaGratis()))
             .toList();
     }
 }

@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Field, Notice, type Page } from '../ui'
-import { Card, DiditStart, DiditWaiting, SectionLabel, Stepper, esperandoDidit, type Aviso, type EstadoIdentidad } from '../identidad'
-import { identidadCiudadano } from '../services/ciudadanoService'
+import { Card, CodeInput, DiditStart, DiditWaiting, SectionLabel, Stepper, esperandoDidit, type Aviso, type EstadoIdentidad } from '../identidad'
+import { confirmarRegistro, identidadCiudadano } from '../services/ciudadanoService'
+import { reenviarConfirmacion } from '../services/correoService.js'
+import { t } from '../i18n/core'
 
 const { accesoRegistroVigente, accederRegistro, avisoIdentidad, cerrarRegistroRemoto, consultarIdentidad, estadoIdentidad, iniciarIdentidad } = identidadCiudadano
-const STEPS = ['Crear cuenta', 'Confirmar email', 'Validación Didit']
+export function pasosRegistroCiudadano() {
+  return [t('auth.createAccount'), t('auth.citizenIdentityStep'), t('auth.emailVerification')]
+}
 
 export default function VerifyCitizenPage({ navigate }: { navigate: (p: Page) => void }) {
   const [acceso, setAcceso] = useState(() => !!accesoRegistroVigente())
@@ -13,6 +17,8 @@ export default function VerifyCitizenPage({ navigate }: { navigate: (p: Page) =>
   const [mail, setMail] = useState('')
   const [contrasena, setContrasena] = useState('')
   const [error, setError] = useState('')
+  const [codigo, setCodigo] = useState('')
+  const [reenvio, setReenvio] = useState('')
   const [cargando, setCargando] = useState(false)
 
   // Al volver de Didit se consulta el resultado en el backend; el regreso del navegador no aprueba nada.
@@ -45,12 +51,26 @@ export default function VerifyCitizenPage({ navigate }: { navigate: (p: Page) =>
     })
   }
 
+  async function confirmar(ev: React.FormEvent) {
+    ev.preventDefault()
+    if (cargando || codigo.length !== 6 || !estado?.cuenta.mail) return
+    const email = estado.cuenta.mail
+    await ejecutar(async () => {
+      await confirmarRegistro(email, codigo)
+      setCodigo('')
+      setEstado(await estadoIdentidad())
+    })
+  }
+
   const registrado = estado?.cuenta.estado === 'REGISTRADO'
+  const confirmarCorreo = estado?.cuenta.verificacionDni === 'APROBADA' && !estado.cuenta.correoConfirmado
+  const avisoActualizado = estado?.seguimiento === 'AVISO_ACTUALIZADO'
+  const agotada = estado?.sesionEstado === 'Kyc Expired'
   const rechazada = estado?.cuenta.verificacionDni === 'RECHAZADA'
 
   return (
     <div className="min-h-screen px-5 sm:px-8 pt-24 pb-20">
-      <Stepper steps={STEPS} current={registrado ? 4 : 3} />
+      <Stepper steps={pasosRegistroCiudadano()} current={registrado ? 4 : confirmarCorreo ? 3 : 2} />
       <div className="mx-auto mt-10 w-full max-w-[560px]">
         {!acceso && (
           <Card>
@@ -79,12 +99,40 @@ export default function VerifyCitizenPage({ navigate }: { navigate: (p: Page) =>
         )}
         {acceso && estado && rechazada && (
           <Card>
-            <Notice kind="err" title="No pudimos validar tu identidad">Didit rechazó la verificación o el DNI del documento no coincide con el de tu cuenta. Si creés que es un error, escribinos al contacto del aviso de privacidad.</Notice>
+            <Notice kind="err" title="No pudimos validar tu identidad">{estado.seguimiento === 'MENOR_DE_EDAD'
+              ? 'La verificación fue rechazada porque, según la fecha de nacimiento de tu documento, sos menor de 18 años. Para registrarte como ciudadano tenés que tener al menos 18 años.'
+              : 'Didit rechazó la verificación o el DNI del documento no coincide con el de tu cuenta. Si creés que es un error, escribinos al contacto del aviso de privacidad.'}</Notice>
           </Card>
         )}
-        {acceso && estado && !registrado && !rechazada && (esperandoDidit(estado)
+        {acceso && estado && confirmarCorreo && (
+          <Card>
+            <Notice kind="ok" title={t('auth.citizenIdentityApproved')} />
+            <form onSubmit={confirmar} className="mt-6 text-center">
+              <SectionLabel>{t('auth.emailVerification')}</SectionLabel>
+              <p className="mt-3 text-ink-2">{t('auth.weSentConfirmationCodeTo')} <strong>{estado.cuenta.mail}</strong>.</p>
+              <label htmlFor="verification-code" className="label mt-6">{t('auth.verificationCode')}</label>
+              <CodeInput id="verification-code" value={codigo} invalid={!!error} onChange={value => {
+                setCodigo(value)
+                setError('')
+              }} />
+              {error && <div className="mt-3"><Notice kind="err" title={t('auth.citizenCannotContinue')}>{error}</Notice></div>}
+              <button type="submit" disabled={cargando || codigo.length !== 6} className="btn btn-primary btn-lg w-full mt-5">
+                {cargando ? t('auth.verifying') : t('auth.citizenConfirmAccount')}
+              </button>
+            </form>
+            <div className="mt-4 text-center">
+              <button type="button" disabled={cargando || !estado.cuenta.mail} className="link" onClick={() => ejecutar(async () => {
+                if (estado.cuenta.mail) setReenvio(await reenviarConfirmacion('CIUDADANO', estado.cuenta.mail))
+              })}>{t('auth.citizenResend')}</button>
+              {reenvio && <p role="status" className="text-sm text-ink-2 mt-2">{reenvio}</p>}
+            </div>
+          </Card>
+        )}
+        {acceso && estado && !registrado && !rechazada && !confirmarCorreo && (esperandoDidit(estado) && !agotada && !avisoActualizado
           ? <DiditWaiting estado={estado} cargando={cargando} error={error} onCheck={() => ejecutar(async () => setEstado(await consultarIdentidad()))} />
-          : <DiditStart aviso={aviso} cargando={cargando} error={error} onStart={iniciar} />)}
+          : estado.puedeReintentar || avisoActualizado
+            ? <DiditStart aviso={aviso} cargando={cargando} error={error} onStart={iniciar} onBack={() => navigate('register-citizen')} retomarUrl={avisoActualizado ? estado.url : null} />
+            : <Card><Notice kind="err" title={t('auth.citizenIdentityUnavailable')} /></Card>)}
       </div>
     </div>
   )

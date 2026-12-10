@@ -10,6 +10,10 @@ beforeEach(() => {
 test('últimos 30 días incluye hoy y los 29 anteriores', () => {
     assert.deepEqual(periodoDashboard('30', new Date('2026-11-10T15:00:00Z')), { desde: '2026-10-12', hasta: '2026-11-10' });
 });
+test('los filtros usan el día de Buenos Aires alrededor de la medianoche UTC', () => {
+    assert.deepEqual(periodoDashboard('30', new Date('2026-12-11T02:59:00Z')), { desde: '2026-11-11', hasta: '2026-12-10' });
+    assert.deepEqual(periodoDashboard('30', new Date('2026-12-11T03:00:00Z')), { desde: '2026-11-12', hasta: '2026-12-11' });
+});
 test('restar meses conserva último día válido', () => {
     assert.deepEqual(periodoDashboard('6', new Date('2026-08-31T15:00:00Z')), { desde: '2026-02-28', hasta: '2026-08-31' });
 });

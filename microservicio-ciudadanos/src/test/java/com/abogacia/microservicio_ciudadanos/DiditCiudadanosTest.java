@@ -38,6 +38,7 @@ class DiditCiudadanosTest {
     static final Map<String,String> sesiones=new ConcurrentHashMap<>();
     static final AtomicInteger creates=new AtomicInteger(), httpStatus=new AtomicInteger(200);
     static volatile String doc="Approved", life="Approved", face="Approved", global="Approved", dni="12.345.678", personal="";
+    static volatile String datosDocumento;
     static {
         try {
             upstream=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
@@ -45,6 +46,9 @@ class DiditCiudadanosTest {
                 if(!key.equals(exchange.getRequestHeaders().getFirst("x-api-key"))){exchange.sendResponseHeaders(401,-1);exchange.close();return;}
                 String response;
                 if(exchange.getRequestMethod().equals("POST")){
+                    if (exchange.getRequestHeaders().getFirst("Content-Length") == null) {
+                        exchange.sendResponseHeaders(400, -1);exchange.close();return;
+                    }
                     creates.incrementAndGet();
                     String body=new String(exchange.getRequestBody().readAllBytes(),StandardCharsets.UTF_8);
                     var matcher=java.util.regex.Pattern.compile("\\\"vendor_data\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"").matcher(body);
@@ -57,7 +61,7 @@ class DiditCiudadanosTest {
                 } else {
                     String sid=exchange.getRequestURI().getPath().split("/")[3];
                     response="{\"session_id\":\""+sid+"\",\"workflow_id\":\""+workflow+"\",\"vendor_data\":\""+sesiones.get(sid)+"\",\"status\":\""+global+"\","
-                        +"\"id_verifications\":[{\"status\":\""+doc+"\",\"document_type\":\"Identity Card\",\"issuing_state\":\"ARG\",\"verification_method\":\"document\",\"document_number\":\""+dni+"\",\"personal_number\":\""+personal+"\",\"front_image\":\"must-not-be-persisted\"}]"
+                        +"\"id_verifications\":[{\"status\":\""+doc+"\",\"document_type\":\"Identity Card\",\"issuing_state\":\"ARG\",\"verification_method\":\"document\",\"document_number\":\""+dni+"\",\"personal_number\":\""+personal+"\",\"front_image\":\"must-not-be-persisted\"" + datosDocumento + "}]"
                         +",\"liveness_checks\":[{\"status\":\""+life+"\"}],\"face_matches\":[{\"status\":\""+face+"\"}]}";
                 }
                 int status=httpStatus.get()==200?(exchange.getRequestMethod().equals("POST")?201:200):httpStatus.get();
@@ -83,6 +87,10 @@ class DiditCiudadanosTest {
     }
     @AfterAll static void stop(){upstream.stop(0);}
     @Autowired VerificacionIdentidadGestor gestor;
+    @Autowired com.abogacia.microservicio_ciudadanos.gestor.RegistrarCiudadanoGestor registro;
+    @Autowired com.abogacia.microservicio_ciudadanos.correo.ReenviarConfirmacion reenvio;
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    com.abogacia.microservicio_ciudadanos.correo.InterfazCorreo correo;
     @Autowired VerificacionIdentidadRepository verificaciones;
     @Autowired CiudadanoRepository ciudadanos;
     @Autowired EstadoRepository estados;
@@ -97,6 +105,7 @@ class DiditCiudadanosTest {
     @BeforeEach void setup(){
         verificaciones.deleteAll();ciudadanos.deleteAll();sesiones.clear();creates.set(0);httpStatus.set(200);
         doc=life=face=global="Approved";dni="12.345.678";personal="";
+        datosDocumento=",\"first_name\":\"Laura\",\"last_name\":\"Garcia\",\"date_of_birth\":\"1990-05-02\",\"gender\":\"F\",\"formatted_address\":\"Domicilio de prueba\"";
         password=UUID.randomUUID().toString();
         Ciudadano c=new Ciudadano();c.setNombre("Prueba");c.setApellido("Didit");c.setDni("12345678");
         c.setFechaNacimiento(LocalDate.now().minusYears(30));c.setMail("didit@example.com");
@@ -116,9 +125,25 @@ class DiditCiudadanosTest {
         assertEquals(id,credenciales.validar("didit@example.com",password));
     }
     @Test void dniDelDocumentoDistintoAlRegistradoRechaza(){
-        crear();permitirConsulta();dni="23456789";gestor.estado(token,true);
-        assertEquals("PENDIENTE",cuenta());assertEquals("RECHAZADA",identidad());
-        crear();assertEquals(1,creates.get());assertEquals("RECHAZADA",identidad());
+        String mail = "dni-distinto@example.com";
+        registro.registrar(new com.abogacia.microservicio_ciudadanos.dto.RegistrarCiudadanoRequest(
+                "87654321", mail, password, password));
+        id=ciudadanos.findByMail(mail).orElseThrow().getIdCiudadano();
+        token=gestor.acceso(mail,password).token();
+        crear();permitirConsulta();
+        var estado=gestor.estado(token,true);
+        assertEquals("Declined",estado.sesionEstado());
+        assertNull(estado.seguimiento());
+        assertEquals("PENDIENTE",cuenta());
+        assertEquals("RECHAZADA",identidad());
+        var ciudadano=ciudadanos.findById(id).orElseThrow();
+        assertEquals("87654321",ciudadano.getDni());
+        assertNull(ciudadano.getNombre());
+        assertNull(ciudadano.getFechaNacimiento());
+        assertNull(ciudadano.getCodigoConfirmacion());
+        org.mockito.Mockito.verifyNoInteractions(correo);
+        assertThrows(ResponseStatusException.class,()->credenciales.validar(mail,password));
+        crear();assertEquals(1,creates.get());
     }
     @Test void personalNumberDeQuinceDigitosNoBloquea(){
         personal="123456789012345";crear();permitirConsulta();gestor.estado(token,true);
@@ -136,14 +161,60 @@ class DiditCiudadanosTest {
         assertThrows(ResponseStatusException.class,()->gestor.crear(token,false,config.aviso().version()));
         assertThrows(ResponseStatusException.class,()->gestor.crear(token,true,"viejo"));
         var sinAviso=new DiditConfig("","","",false,"","","","","","");assertFalse(sinAviso.aviso().disponible());
-        var bloqueado=new VerificacionIdentidadGestor(ciudadanos,verificaciones,passwords,client,sinAviso,resultados,tm);
+        var bloqueado=new VerificacionIdentidadGestor(ciudadanos,verificaciones,passwords,client,sinAviso,resultados,tm,reenvio);
         assertThrows(ResponseStatusException.class,()->bloqueado.crear(token,true,"x"));assertEquals(0,creates.get());
     }
-    @Test void correoSinConfirmarYCredencialesIncorrectasNoAcceden(){
+    @Test void credencialesIncorrectasNoAcceden() {
         assertThrows(ResponseStatusException.class,()->gestor.acceso("didit@example.com","incorrecta"));
-        var c=ciudadanos.findById(id).orElseThrow();c.setCorreoConfirmado(false);ciudadanos.save(c);
-        assertThrows(ResponseStatusException.class,()->gestor.acceso("didit@example.com",password));
-        assertThrows(ResponseStatusException.class,()->gestor.estado(token,false));
+    }
+
+    @Test void altaVerificaDiditAntesDeEnviarCorreoYHabilitaSoloAlConfirmar() throws Exception {
+        String mail = "nueva@example.com";
+        registro.registrar(new com.abogacia.microservicio_ciudadanos.dto.RegistrarCiudadanoRequest(
+                "87654321", mail, password, password));
+        id = ciudadanos.findByMail(mail).orElseThrow().getIdCiudadano();
+        token = gestor.acceso(mail, password).token();
+        reenvio.enviar(mail);
+        org.mockito.Mockito.verifyNoInteractions(correo);
+        assertNull(ciudadanos.findById(id).orElseThrow().getNombre());
+        dni="87654321";
+        crear();permitirConsulta();gestor.estado(token,true);
+        var c=ciudadanos.findById(id).orElseThrow();
+        assertEquals("Laura",c.getNombre());
+        assertEquals("Garcia",c.getApellido());
+        assertEquals(LocalDate.of(1990,5,2),c.getFechaNacimiento());
+        assertEquals("Femenino",c.getGenero());
+        assertEquals("Domicilio de prueba",c.getDireccion());
+        assertNull(c.getNroCelular());
+        assertEquals("PENDIENTE",cuenta());
+        assertEquals("APROBADA",identidad());
+        assertThrows(ResponseStatusException.class,()->credenciales.validar(mail,password));
+
+        var codigo = org.mockito.ArgumentCaptor.forClass(String.class);
+        org.mockito.Mockito.verify(correo).enviarMailConfirmacion(org.mockito.ArgumentMatchers.eq(mail), codigo.capture());
+        assertTrue(codigo.getValue().matches("[0-9]{6}"));
+        var mvc=MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        mvc.perform(post("/api/ciudadanos/confirmar").contentType("application/json")
+                .content("{\"mail\":\"" + mail + "\",\"codigo\":\"" + codigo.getValue() + "\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.estado").value("REGISTRADO"));
+        assertEquals(id,credenciales.validar(mail,password));
+    }
+
+    @Test void documentoSinFechaDeNacimientoNoHabilita() {
+        datosDocumento=",\"first_name\":\"Laura\"";
+        crear();permitirConsulta();
+        var estado=gestor.estado(token,true);
+        assertEquals("INCOMPLETA",estado.sesionEstado());
+        assertEquals("PENDIENTE",cuenta());
+    }
+
+    @Test void menorDeEdadVerificadoNoHabilita() {
+        datosDocumento=",\"first_name\":\"Laura\",\"date_of_birth\":\"" + LocalDate.now().minusYears(17) + "\"";
+        crear();permitirConsulta();
+        assertEquals("MENOR_DE_EDAD", gestor.estado(token,true).seguimiento());
+        assertEquals("MENOR_DE_EDAD", gestor.estado(token,false).seguimiento());
+        assertEquals("PENDIENTE",cuenta());
+        assertEquals("RECHAZADA",identidad());
     }
     @Test void cerrarAccesoRevocaEnServidor(){gestor.cerrar(token);assertThrows(ResponseStatusException.class,()->gestor.estado(token,false));}
     @Test void erroresDeDiditNoApruebanNiExponenClave(){

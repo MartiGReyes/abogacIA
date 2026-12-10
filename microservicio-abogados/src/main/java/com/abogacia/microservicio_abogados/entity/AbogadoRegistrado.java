@@ -53,6 +53,24 @@ public class AbogadoRegistrado {
     private Integer aniosExperiencia;
 
     private String ubicacion;
+    private String localidad;
+    @Column(length = 100)
+    private String provinciaProfesional;
+
+    @Column(nullable = false)
+    private boolean mostrarHonorarios = true;
+
+    @Column(nullable = false)
+    private boolean primeraConsultaGratis;
+
+    public String getProvinciaProfesional() { return provinciaProfesional != null ? provinciaProfesional : provincia; }
+    public void setProvinciaProfesional(String provincia) { provinciaProfesional = provincia; }
+    public String getLocalidad() { return localidad; }
+    public void setLocalidad(String localidad) { this.localidad = localidad; }
+    public boolean isMostrarHonorarios() { return mostrarHonorarios; }
+    public void setMostrarHonorarios(boolean visible) { mostrarHonorarios = visible; }
+    public boolean isPrimeraConsultaGratis() { return primeraConsultaGratis; }
+    public void setPrimeraConsultaGratis(boolean gratis) { primeraConsultaGratis = gratis; }
 
     @Column(length = 2000)
     private String descripcionProfesional;
@@ -63,6 +81,20 @@ public class AbogadoRegistrado {
 
     @com.fasterxml.jackson.annotation.JsonIgnore
     private String codigoConfirmacion;
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(length = 254)
+    private String correoPendiente;
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private String tokenCorreoPendiente;
+
+    public String getCorreoPendiente() { return correoPendiente; }
+    public String getTokenCorreoPendiente() { return tokenCorreoPendiente; }
+    public void prepararCambioCorreo(String mail, String token) {
+        correoPendiente = mail;
+        tokenCorreoPendiente = token;
+    }
 
     // Verificaciones
     private Boolean dniVerificado = false;

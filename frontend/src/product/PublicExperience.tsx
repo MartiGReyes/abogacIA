@@ -1,3 +1,4 @@
+import { PhoneInput, telefonoConPrefijo } from "./PhoneInput"
 import { FotoPerfil } from './FotoPerfil'
 import { ConsultasCiudadano, Valoraciones } from "./Solicitudes"
 import { t, uiText, formatMoney } from "../i18n/core"
@@ -127,11 +128,11 @@ function ProfileModal({ lawyer, onClose }: { lawyer: Lawyer; onClose: () => void
                 <p>{lawyer.contactEnabled ? "Recibe consultas por WhatsApp." : "Este profesional todavía no habilitó el contacto por WhatsApp."}</p>
                 {lawyer.maskedPhone && <p className="ui-muted">Destino: {lawyer.maskedPhone}</p>}
               </Card>
-              <Card>
+              {lawyer.perfil.mostrarHonorarios !== false && <Card>
                 <Heading level={3}>{t("auth.indicativeFees")}</Heading>
                 <p className="kpi-value">{lawyer.fee != null ? formatMoney(lawyer.fee) : "A convenir"}</p>
                 <p className="ui-muted">{t("public.thisIsNotAFinalQuoteAgreeOnScope")}</p>
-              </Card>
+              </Card>}
             </div>
             <Button variant="secondary" onClick={() => setTab("cases")}>
               {t("public.exploreCasesAndExperience")} <Icon name="arrow" />
@@ -198,12 +199,17 @@ function ContactForm({ lawyer, seed, lexi, navigate }: { lawyer: Lawyer; seed: s
   const store = useProduct()
   const perfil = lawyer.perfil
   const [resumenLexi, setResumenLexi] = useState(() => resumirContactoLexi(lexi))
-  const [datos, setDatos] = useState({
-    nombre: store.user ? `${store.user.nombre} ${store.user.apellido}`.trim() : "",
-    telefono: "",
+  const [borrador, setDatos] = useState({
+    nombre: null as string | null,
+    telefono: null as string | null,
     resumen: resumenLexi ? combinarResumenLexi(resumenLexi) : seed.slice(0, 800),
     areaJuridica: lawyer.specialties.length > 1 ? "" : lawyer.specialties[0] || "Consulta general",
   })
+  const datos = {
+    ...borrador,
+    nombre: borrador.nombre ?? (store.user ? `${store.user.nombre} ${store.user.apellido}`.trim() : ""),
+    telefono: borrador.telefono ?? telefonoConPrefijo(store.telefonoCiudadano),
+  }
   const [consentimiento, setConsentimiento] = useState("")
   const [error, setError] = useState("")
   const [sending, setSending] = useState(false)
@@ -306,16 +312,10 @@ function ContactForm({ lawyer, seed, lexi, navigate }: { lawyer: Lawyer; seed: s
       <form noValidate onSubmit={enviar} aria-busy={sending} autoComplete="off">
         <div className="form-grid">
           <Field label={t("auth.fullName")} required maxLength={100} value={datos.nombre} onChange={(e) => editar("nombre", e.target.value)} />
-          <Field
-            label={t("public.contactPhone")}
-            type="tel"
-            required
-            maxLength={35}
-            placeholder="+54 9 351 123 4567"
-            value={datos.telefono}
-            onChange={(e) => editar("telefono", e.target.value)}
-            help="Formato +54 9, código de área y número, sin 0 ni 15."
-          />
+          <Field id="contact-telefono" label={t("public.contactPhone")} required help="Después del +54, ingresá 9, código de área y número, sin 0 ni 15.">
+            <PhoneInput id="contact-telefono" required placeholder="9 351 123 4567" value={datos.telefono}
+              onChange={value => editar("telefono", value)} aria-describedby="contact-telefono-info" />
+          </Field>
         </div>
         <Select label="Área jurídica de la consulta" value={datos.areaJuridica} onChange={(e) => editar("areaJuridica", e.target.value)}><option value="" disabled>Seleccioná un área jurídica</option>{(lawyer.specialties.length ? lawyer.specialties : ["Consulta general"]).map((area) => <option key={area} value={area}>{area}</option>)}</Select>
         {resumenLexi && lexi ? <section className="lexi-contact-excerpts" aria-label="Resumen de la consulta con Lexi">
@@ -460,6 +460,7 @@ export function LexiPanel() {
         </div>
         <Badge>IA</Badge>
       </div>
+      <p className="lexi-scope">{t("public.lexiEmploymentLawOnly")}</p>
       <div
         className="lexi-messages"
         ref={list}
@@ -576,7 +577,7 @@ export function ProductOverlays({ navigate }: { navigate: (p: Page) => void }) {
             <Button onClick={() => store.setContact(null)}>{t("public.gotIt")}</Button>
           </Modal>
         ) : (
-          <ContactForm key={`${store.contact.id}-${store.user.email}`} lawyer={store.contact} seed={store.contactSeed} lexi={store.contactLexi} navigate={navigate} />
+          <ContactForm key={`${store.contact.id}-${store.sesion?.idUsuario}`} lawyer={store.contact} seed={store.contactSeed} lexi={store.contactLexi} navigate={navigate} />
         ))}
       {store.information && (
         <Modal title={uiText(store.information.title)} onClose={() => store.setInformation(null)}>

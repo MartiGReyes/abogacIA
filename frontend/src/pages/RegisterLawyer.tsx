@@ -1,16 +1,19 @@
+import { t } from "../i18n/core"
+import { PreferenciasProfesionales, UbicacionProfesional } from "../product/ProfessionalFields"
+import { PhoneInput } from "../product/PhoneInput"
+import { AccountReactivation } from "../product/AccountReactivation"
 import { reenviarConfirmacion } from '../services/correoService.js'
 import { useEffect, useState } from 'react'
-import { DemoHint, Icon, Notice, type Page } from '../ui'
+import { Icon, Notice, type Page } from '../ui'
 // Mismas especialidades que valida RegistrarAbogadoGestor.ESPECIALIDADES.
 const SPECIALTIES = ['Derecho de Familia', 'Derecho Laboral', 'Derecho Penal', 'Derecho Civil', 'Derecho Comercial', 'Derecho Inmobiliario', 'Derecho Administrativo', 'Derecho Tributario']
 import { Card, CodeInput, DiditStart, DiditWaiting, SectionLabel, Stepper, esperandoDidit, type Aviso, type EstadoIdentidad } from '../identidad'
 import { accesoRegistroVigente, avisoIdentidad, cerrarAccesoRegistro, confirmarAbogado, consultarIdentidad,
-  crearCuentaAbogado, estadoIdentidad, iniciarIdentidad, iniciarSolicitudAbogado } from '../services/abogadoService'
+  crearCuentaAbogado, estadoIdentidad, iniciarIdentidad, iniciarSolicitudAbogado, reactivarAbogado } from '../services/abogadoService'
 
 const STEPS = ['Datos básicos', 'Validación Didit', 'Datos profesionales', 'Crear cuenta', 'Confirmar email']
 const COLEGIOS = ['Colegio de Abogados de Córdoba', 'Colegio de Abogados de Río Cuarto', 'Colegio de Abogados de Villa María', 'Colegio de Abogados de Río Tercero']
-// Formato provisional hasta definir la fuente de matrículas (igual que el backend).
-const MATRICULA = /^([0-9]{1,3}-)?[0-9]{1,6}$/
+const MATRICULA = /^(?:[0-9]{1,6}|[0-9]{2}-[0-9]{1,5})$/
 // Sobrevive a la redirección a Didit; no guarda contraseñas ni datos de Didit.
 const PROGRESO = 'abogacia-registro-abogado'
 
@@ -33,7 +36,7 @@ export default function RegisterLawyerPage({ navigate }: { navigate: (p: Page) =
   const inicial = leerProgreso()
   const [step, setStep] = useState(inicial?.step ?? 1)
   const [basicos, setBasicos] = useState({ dni: inicial?.dni ?? '', email: inicial?.email ?? '', telefono: inicial?.telefono ?? '' })
-  const [pro, setPro] = useState({ especialidades: [] as string[], matricula: '', colegio: '', experiencia: '', honorarios: '', ubicacion: '', direccion: '', descripcion: '' })
+  const [pro, setPro] = useState({ especialidades: [] as string[], matricula: '', colegio: '', experiencia: '', honorarios: '', provincia: '', localidad: '', direccion: '', descripcion: '', telefono: undefined as string | undefined, mostrarHonorarios: true, primeraConsultaGratis: false })
   const [acceso, setAcceso] = useState({ password: '', confirmPassword: '' })
   const [codigo, setCodigo] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -41,6 +44,8 @@ export default function RegisterLawyerPage({ navigate }: { navigate: (p: Page) =
   const [cargando, setCargando] = useState(false)
   const [aviso, setAviso] = useState<Aviso | null>(null)
   const [estado, setEstado] = useState<EstadoIdentidad | null>(null)
+  const [reactivacion, setReactivacion] = useState<'offer' | 'password' | 'success' | 'pending' | null>(null)
+  const [passwordAnterior, setPasswordAnterior] = useState('')
 
   useEffect(() => {
     if (step === 1) sessionStorage.removeItem(PROGRESO)
@@ -73,9 +78,40 @@ export default function RegisterLawyerPage({ navigate }: { navigate: (p: Page) =
     setErrors(e)
     if (Object.keys(e).length) return
     ejecutar(async () => {
-      await iniciarSolicitudAbogado(basicos.dni, basicos.email.trim(), basicos.telefono.trim())
+      try {
+        await iniciarSolicitudAbogado(basicos.dni, basicos.email.trim(), basicos.telefono.trim())
+      } catch (e) {
+        if (!(e instanceof Error) || e.message !== 'Reactivar cuenta') throw e
+        setReactivacion('offer')
+        return
+      }
       setEstado(null); setStep(2)
     })
+  }
+
+  function reactivar(ev: React.FormEvent) {
+    ev.preventDefault()
+    if (cargando || !passwordAnterior) return
+    ejecutar(async () => {
+      try {
+        const cuenta = await reactivarAbogado(basicos.dni, basicos.email.trim(), passwordAnterior)
+        if (cuenta.estado === 'REGISTRADO') setReactivacion('success')
+        else if (cuenta.correoConfirmado) setReactivacion('pending')
+        else {
+          setReactivacion(null)
+          setStep(5)
+          await reenviarConfirmacion('ABOGADO', basicos.email.trim())
+        }
+      } finally {
+        setPasswordAnterior('')
+      }
+    })
+  }
+
+  function cancelarReactivacion() {
+    setReactivacion(null)
+    setPasswordAnterior('')
+    setError('')
   }
 
   function iniciarDidit(consentimiento: boolean) {
@@ -90,13 +126,13 @@ export default function RegisterLawyerPage({ navigate }: { navigate: (p: Page) =
     ev.preventDefault()
     const e: Record<string, string> = {}
     if (!pro.especialidades.length) e.especialidades = 'Seleccioná al menos una especialidad'
-    if (!MATRICULA.test(pro.matricula.trim())) e.matricula = 'Usá solo números, con un prefijo opcional (ej. 12345 o 10-123)'
-    if (!pro.colegio) e.colegio = 'Seleccioná el colegio'
-    if (!/^\d{1,2}$/.test(pro.experiencia.trim())) e.experiencia = 'Ingresá los años (número)'
-    if (!pro.honorarios.replace(/\D/g, '')) e.honorarios = 'Ingresá un monto'
-    if (!pro.ubicacion.trim()) e.ubicacion = 'Requerido'
-    if (!pro.direccion.trim()) e.direccion = 'Requerido'
-    if (!pro.descripcion.trim()) e.descripcion = 'Requerido'
+    if (!MATRICULA.test(pro.matricula)) e.matricula = t('lawyers.licenseFormat')
+    if (!pro.provincia) e.provincia = t('auth.required')
+    if (!pro.localidad) e.localidad = t('auth.required')
+    if (pro.experiencia && (!/^\d{1,2}$/.test(pro.experiencia) || Number(pro.experiencia) > 80)) e.experiencia = 'Ingresá entre 0 y 80 años'
+    if (pro.honorarios && !/^\d{1,10}([.,]\d{1,2})?$/.test(pro.honorarios)) e.honorarios = 'Ingresá un importe válido'
+    if (pro.direccion.length > 255) e.direccion = 'Máximo 255 caracteres'
+    if (pro.descripcion.length > 2000) e.descripcion = 'Máximo 2000 caracteres'
     setErrors(e)
     if (!Object.keys(e).length) setStep(4)
   }
@@ -110,9 +146,10 @@ export default function RegisterLawyerPage({ navigate }: { navigate: (p: Page) =
     if (Object.keys(e).length) return
     ejecutar(async () => {
       await crearCuentaAbogado({
-        especialidades: pro.especialidades, nroMatricula: pro.matricula.trim(), colegioProfesional: pro.colegio, provincia: 'Córdoba',
-        aniosExperiencia: Number(pro.experiencia), honorarios: Number(pro.honorarios.replace(/\D/g, '')),
-        ubicacion: pro.ubicacion.trim(), direccionProfesional: pro.direccion.trim(), descripcionProfesional: pro.descripcion.trim(),
+        especialidades: pro.especialidades, nroMatricula: pro.matricula.trim(), colegioProfesional: pro.colegio, provincia: pro.provincia, localidad: pro.localidad,
+        aniosExperiencia: pro.experiencia ? Number(pro.experiencia) : null, honorarios: pro.honorarios ? Number(pro.honorarios.replace(',', '.')) : null,
+        nroCelular: pro.telefono, mostrarHonorarios: pro.mostrarHonorarios, primeraConsultaGratis: pro.primeraConsultaGratis,
+        direccionProfesional: pro.direccion.trim(), descripcionProfesional: pro.descripcion.trim(),
         contrasena: acceso.password, confirmarContrasena: acceso.confirmPassword,
       })
       setAcceso({ password: '', confirmPassword: '' }); cerrarAccesoRegistro(); setStep(5)
@@ -129,11 +166,11 @@ export default function RegisterLawyerPage({ navigate }: { navigate: (p: Page) =
 
   function volverAlInicio() { cerrarAccesoRegistro(); setErrors({}); setError(''); setEstado(null); setStep(1) }
 
-  function campo(id: string, label: string, value: string, onChange: (v: string) => void, opts: { type?: string; placeholder?: string; autoComplete?: string } = {}) {
+  function campo(id: string, label: string, value: string, onChange: (v: string) => void, opts: { type?: string; placeholder?: string; autoComplete?: string; inputMode?: "numeric" } = {}) {
     return (
       <div>
         <label htmlFor={`lw-${id}`} className="label">{label}</label>
-        <input id={`lw-${id}`} type={opts.type ?? 'text'} value={value} placeholder={opts.placeholder} autoComplete={opts.autoComplete}
+        <input id={`lw-${id}`} type={opts.type ?? 'text'} value={value} placeholder={opts.placeholder} autoComplete={opts.autoComplete} inputMode={opts.inputMode}
           onChange={e => onChange(e.target.value)} aria-invalid={!!errors[id]} className="field" />
         {errors[id] && <p className="mt-1.5 text-[13px] text-err">{errors[id]}</p>}
       </div>
@@ -150,16 +187,34 @@ export default function RegisterLawyerPage({ navigate }: { navigate: (p: Page) =
         {step === 1 && (
           <Card>
             <h1 className="text-[26px] sm:text-[28px] font-bold leading-tight">Registrate como profesional</h1>
+            {reactivacion === 'offer' ? (
+              <AccountReactivation mode="offer" onContinue={() => setReactivacion('password')} onCancel={cancelarReactivacion} />
+            ) : reactivacion === 'password' ? (
+              <AccountReactivation mode="password" id="lw-previousPassword" password={passwordAnterior}
+                onPasswordChange={setPasswordAnterior} loading={cargando} onSubmit={reactivar} onCancel={cancelarReactivacion} />
+            ) : reactivacion === 'success' ? (
+              <AccountReactivation mode="success" onContinue={() => navigate('login')} />
+            ) : reactivacion === 'pending' ? (
+              <div className="mt-6"><Notice kind="info" title="Tu cuenta quedó pendiente de revisión">
+                Podrás iniciar sesión cuando se completen las verificaciones profesionales.
+              </Notice></div>
+            ) : (<>
             <p className="mt-2 text-ink-2">Ingresá tus datos de contacto para iniciar la validación de identidad.</p>
             <form onSubmit={continuarBasicos} className="mt-6 space-y-4" noValidate>
               <SectionLabel>Datos básicos</SectionLabel>
               {campo('dni', 'DNI', basicos.dni, v => setBasicos(b => ({ ...b, dni: v.replace(/\D/g, '').slice(0, 8) })), { placeholder: '12345678' })}
               {campo('email', 'Email', basicos.email, v => setBasicos(b => ({ ...b, email: v })), { type: 'email', placeholder: 'abogada@estudio.com', autoComplete: 'email' })}
-              {campo('telefono', 'Teléfono', basicos.telefono, v => setBasicos(b => ({ ...b, telefono: v })), { type: 'tel', placeholder: '+54 351 123 4567', autoComplete: 'tel' })}
+              <div>
+                <label htmlFor="lw-telefono" className="label">Teléfono</label>
+                <PhoneInput id="lw-telefono" className="field" placeholder="3511234567" value={basicos.telefono}
+                  onChange={telefono => setBasicos(b => ({ ...b, telefono }))} aria-invalid={!!errors.telefono} aria-describedby={errors.telefono ? "lw-telefono-error" : undefined} />
+                {errors.telefono && <p id="lw-telefono-error" className="mt-1.5 text-[13px] text-err">{errors.telefono}</p>}
+              </div>
               <Notice kind="info" title="Validación de identidad">En el siguiente paso serás redirigido a <span className="font-semibold text-ink">Didit</span>, nuestro proveedor de validación de identidad.</Notice>
-              {error && <Notice kind="err" title="No pudimos continuar">{error}</Notice>}
               <button type="submit" disabled={cargando} className="btn btn-primary btn-lg w-full">{cargando ? <>{spinner}Procesando…</> : 'Continuar con Didit'}</button>
             </form>
+            </>)}
+            {error && <div className="mt-4"><Notice kind="err" title="No pudimos continuar">{error}</Notice></div>}
             <p className="mt-6 text-sm text-ink-2 text-center">¿Ya tenés una cuenta? <button onClick={() => navigate('login')} className="link">Iniciá sesión</button></p>
           </Card>
         )}
@@ -213,7 +268,7 @@ export default function RegisterLawyerPage({ navigate }: { navigate: (p: Page) =
               </div>
               <div>
                 <div className="flex items-end justify-between gap-3">
-                  <div><p className="label mb-0">Especialidades</p><p className="text-[12px] text-ink-3">Podés elegir todas las áreas en las que ejercés.</p></div>
+                  <div><p className="label mb-0">Especialidades *</p><p className="text-[12px] text-ink-3">Podés elegir todas las áreas en las que ejercés.</p></div>
                   <span className="text-[12px] font-semibold text-ink-2 border border-line-strong rounded-full px-2.5 py-0.5 tabular">{pro.especialidades.length} seleccionadas</span>
                 </div>
                 <div role="group" aria-label="Especialidades" className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -235,7 +290,7 @@ export default function RegisterLawyerPage({ navigate }: { navigate: (p: Page) =
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  {campo('matricula', 'Número de matrícula', pro.matricula, v => setPro(p => ({ ...p, matricula: v })), { placeholder: 'Ej: 12345' })}
+                  {campo('matricula', 'Número de matrícula *', pro.matricula, v => setPro(p => ({ ...p, matricula: v.replace(/[^0-9-]/g, '') })), { placeholder: '10-123', autoComplete: 'off' })}
                   {!errors.matricula && pro.matricula && MATRICULA.test(pro.matricula.trim()) && <p className="mt-1.5 text-[13px] text-ok">Formato válido</p>}
                 </div>
                 <div>
@@ -250,9 +305,17 @@ export default function RegisterLawyerPage({ navigate }: { navigate: (p: Page) =
               <Notice kind="info" title="Verificación de matrícula">Tu matrícula quedará pendiente de revisión hasta que podamos verificarla con el Colegio. Mientras tanto no podrás iniciar sesión como profesional.</Notice>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {campo('experiencia', 'Años de experiencia', pro.experiencia, v => setPro(p => ({ ...p, experiencia: v })), { placeholder: 'Ej: 10' })}
-                {campo('honorarios', 'Honorarios aprox.', pro.honorarios, v => setPro(p => ({ ...p, honorarios: v })), { placeholder: 'Ej: $15.000' })}
+                {campo('honorarios', 'Honorarios aprox.', pro.honorarios, v => setPro(p => ({ ...p, honorarios: v })), { placeholder: 'Ej: 15000' })}
               </div>
-              {campo('ubicacion', 'Ubicación', pro.ubicacion, v => setPro(p => ({ ...p, ubicacion: v })), { placeholder: 'Córdoba Capital' })}
+              <UbicacionProfesional id="lw" provincia={pro.provincia} localidad={pro.localidad}
+                onChange={(provincia, localidad) => setPro(p => ({ ...p, provincia, localidad }))} errors={errors} />
+              <div>
+                <label htmlFor="lw-profesional-telefono" className="label">Teléfono profesional</label>
+                <PhoneInput id="lw-profesional-telefono" className="field" value={pro.telefono ?? basicos.telefono}
+                  onChange={telefono => setPro(p => ({ ...p, telefono }))} />
+              </div>
+              <PreferenciasProfesionales mostrarHonorarios={pro.mostrarHonorarios} primeraConsultaGratis={pro.primeraConsultaGratis}
+                onChange={(key, value) => setPro(p => ({ ...p, [key]: value }))} />
               {campo('direccion', 'Dirección profesional', pro.direccion, v => setPro(p => ({ ...p, direccion: v })), { placeholder: 'Av. Colón 123, piso 2' })}
               <div>
                 <label htmlFor="lw-descripcion" className="label">Descripción profesional</label>
@@ -300,7 +363,6 @@ export default function RegisterLawyerPage({ navigate }: { navigate: (p: Page) =
               {error && <div className="mt-3 text-left"><Notice kind="err" title="El código es incorrecto">{error}</Notice></div>}
               <button type="submit" disabled={cargando || codigo.length !== 6} className="btn btn-primary btn-lg w-full mt-5">{cargando ? <>{spinner}Confirmando…</> : 'Confirmar cuenta'}</button>
             </form>
-            <DemoHint>en desarrollo el código no se envía por email: aparece en los logs (<code>docker compose logs abogados</code>).</DemoHint>
           </Card>
         )}
       </div>

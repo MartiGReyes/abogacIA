@@ -1,6 +1,7 @@
 package com.abogacia.microservicio_ciudadanos.gestor;
 
 import com.abogacia.microservicio_ciudadanos.didit.*;
+import com.abogacia.microservicio_ciudadanos.correo.ReenviarConfirmacion;
 import com.abogacia.microservicio_ciudadanos.entity.*;
 import com.abogacia.microservicio_ciudadanos.repository.*;
 import org.springframework.stereotype.Service;
@@ -23,20 +24,22 @@ public class VerificacionIdentidadGestor {
     private final DiditConfig config;
     private final VerificarDniCiudadanoGestor resultados;
     private final TransactionTemplate tx;
+    private final ReenviarConfirmacion correo;
     private final String dummy;
     public VerificacionIdentidadGestor(CiudadanoRepository ciudadanos,VerificacionIdentidadRepository verificaciones,
-            PasswordEncoder passwords,DiditClient client,DiditConfig config,VerificarDniCiudadanoGestor resultados,PlatformTransactionManager tm){
+            PasswordEncoder passwords,DiditClient client,DiditConfig config,VerificarDniCiudadanoGestor resultados,PlatformTransactionManager tm,ReenviarConfirmacion correo){
         this.ciudadanos=ciudadanos;this.verificaciones=verificaciones;this.passwords=passwords;
-        this.client=client;this.config=config;this.resultados=resultados;tx=new TransactionTemplate(tm);
+        this.client=client;this.config=config;this.resultados=resultados;this.correo=correo;tx=new TransactionTemplate(tm);
         dummy=passwords.encode(UUID.randomUUID().toString());
     }
     public record Acceso(String token,Instant vence) {
         @Override public String toString(){return "Acceso[token omitido]";}
     }
-    /** Account summary without personal data. */
-    public record Cuenta(String estado,boolean correoConfirmado,String verificacionDni) {
+    /** Account summary for the holder of the temporary registration token. */
+    public record Cuenta(String estado,boolean correoConfirmado,String verificacionDni,String mail) {
+        @Override public String toString(){return "Cuenta[datos omitidos]";}
         static Cuenta de(Ciudadano c){
-            return new Cuenta(c.getEstado().getNombreEstado(),c.getCorreoConfirmado(),c.getVerificacionDni()==null?"PENDIENTE":c.getVerificacionDni());
+            return new Cuenta(c.getEstado().getNombreEstado(),c.getCorreoConfirmado(),c.getVerificacionDni()==null?"PENDIENTE":c.getVerificacionDni(),c.getMail());
         }
     }
     public record Estado(Cuenta cuenta,String sesionEstado,String url,boolean puedeReintentar,String avisoVersion,String seguimiento) {
@@ -53,7 +56,7 @@ public class VerificacionIdentidadGestor {
         if(!valid || !coincide || existente==null)throw denied();
         return tx.execute(s->{
             var c=ciudadanos.findByIdForUpdate(existente.getIdCiudadano()).orElseThrow();
-            if(!c.getCorreoConfirmado() || c.getEstado()==null || java.util.Set.of("BAJA", "SUSPENDIDO").contains(c.getEstado().getNombreEstado()))throw denied();
+            if(c.getEstado()==null || java.util.Set.of("BAJA", "SUSPENDIDO").contains(c.getEstado().getNombreEstado()))throw denied();
             byte[] bytes=new byte[32];new SecureRandom().nextBytes(bytes);
             String token=Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
             Instant vence=Instant.now().plusSeconds(900);
@@ -61,10 +64,26 @@ public class VerificacionIdentidadGestor {
             return new Acceso(token,vence);
         });
     }
+    public Cuenta reactivar(String dni, String mail, String password) {
+        if (password.getBytes(StandardCharsets.UTF_8).length > 72) throw denied();
+        return tx.execute(s -> {
+            var cuenta = ciudadanos.findByDniForUpdate(dni).orElse(null);
+            boolean coincide = passwords.matches(password, cuenta == null ? dummy : cuenta.getContrasenaHash());
+            if (!coincide || cuenta == null || cuenta.getEstado() == null ||
+                    !"BAJA".equals(cuenta.getEstado().getNombreEstado()) ||
+                    !mail.equals(com.abogacia.microservicio_ciudadanos.correo.CorreoNormalizado.normalizar(cuenta.getMail()))) {
+                throw denied();
+            }
+
+            resultados.reactivarBaja(cuenta);
+            return Cuenta.de(cuenta);
+        });
+    }
+
     private Long titular(String token){
         if(token==null || !token.matches("[A-Za-z0-9_-]{43}"))throw denied();
         var c=ciudadanos.findByAccesoRegistroHash(hash(token)).orElseThrow(VerificacionIdentidadGestor::denied);
-        if(c.getAccesoRegistroVence()==null || !c.getAccesoRegistroVence().isAfter(Instant.now()) || !c.getCorreoConfirmado()
+        if(c.getAccesoRegistroVence()==null || !c.getAccesoRegistroVence().isAfter(Instant.now())
                 || java.util.Set.of("BAJA", "SUSPENDIDO").contains(c.getEstado().getNombreEstado()))throw denied();
         return c.getIdCiudadano();
     }
@@ -96,6 +115,9 @@ public class VerificacionIdentidadGestor {
             if(v.leaseHasta!=null && v.leaseHasta.isAfter(now))throw busy();
             if(v.sesion!=null && !Set.of("Expired","Abandoned").contains(v.estado)){
                 v.avisoVersion=version;v.avisoHash=hash(aviso.texto());v.consentimiento=true;v.consentimientoFecha=now;
+                if ("AVISO_ACTUALIZADO".equals(v.errorCodigo)) {
+                    v.errorCodigo=null;v.proximaConsulta=now;
+                }
                 return null;
             }
             if(!"PENDIENTE".equals(c.getEstado().getNombreEstado()) || "RECHAZADA".equals(c.getVerificacionDni()))throw new ResponseStatusException(HttpStatus.CONFLICT,"La solicitud requiere revisión; no se creará otra sesión.");
@@ -149,6 +171,10 @@ public class VerificacionIdentidadGestor {
                 v.proximaConsulta=null;v.errorCodigo="LIMITE_CONSULTAS";return null;
             }
             if(Set.of("Approved","Declined","Expired","Abandoned","Kyc Expired").contains(v.estado))return null;
+            var aviso = config.aviso();
+            if (!aviso.disponible() || !hash(aviso.texto()).equals(v.avisoHash)) {
+                v.proximaConsulta=null;v.errorCodigo="AVISO_ACTUALIZADO";return null;
+            }
             v.operacion=UUID.randomUUID().toString();v.leaseHasta=now.plusSeconds(30);
             v.consultas++;v.ultimaConsulta=now;v.proximaConsulta=now.plusSeconds(300);
             return new Trabajo(id,v.sesion,v.referencia,v.operacion);
@@ -161,12 +187,16 @@ public class VerificacionIdentidadGestor {
             tx.executeWithoutResult(s->{
                 var c=ciudadanos.findByIdForUpdate(id).orElseThrow();var v=verificaciones.findById(id).orElseThrow();
                 if(!trabajo.operacion().equals(v.operacion) || !trabajo.sesion().equals(c.getSesionDidit()))return;
-                resultados.aplicar(c,resultado);
+                String motivo = resultados.aplicar(c,resultado);
+                if ("APROBADA".equals(c.getVerificacionDni()) && !c.getCorreoConfirmado() && c.getCodigoConfirmacion() == null) {
+                    correo.enviar(c.getMail());
+                }
                 v.estado=Set.of("Approved","Declined","Not Started","In Progress","In Review","Resubmitted","Awaiting User","Expired","Abandoned","Kyc Expired")
                         .contains(decision.status()==null?"":decision.status())?decision.status():"INCOMPLETA";
-                if("Approved".equals(v.estado) && resultado.estado()==VerificadorIdentidad.Estado.PENDIENTE)v.estado="INCOMPLETA";
-                v.leaseHasta=null;v.errores=0;v.errorCodigo=null;
-                if(resultado.estado()!=VerificadorIdentidad.Estado.PENDIENTE || Set.of("Expired","Abandoned","Kyc Expired").contains(v.estado))v.proximaConsulta=null;
+                if("Approved".equals(v.estado) && "PENDIENTE".equals(c.getVerificacionDni()))v.estado="INCOMPLETA";
+                if("RECHAZADA".equals(c.getVerificacionDni()))v.estado="Declined";
+                v.leaseHasta=null;v.errores=0;v.errorCodigo=motivo;
+                if(!"PENDIENTE".equals(c.getVerificacionDni()) || Set.of("Expired","Abandoned","Kyc Expired").contains(v.estado))v.proximaConsulta=null;
             });
         } catch(ResponseStatusException e){fallo(trabajo,false);if(!periodica)throw e;}
     }

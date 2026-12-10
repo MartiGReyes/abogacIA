@@ -1,5 +1,8 @@
+import { ConfirmarCambiosPerfil, VerificarCorreoPerfil, correoDistinto, datosPerfilDistintos, useCorreoPerfil } from "../product/ProfileChanges"
+import { t } from "../i18n/core"
+import { PreferenciasProfesionales, UbicacionProfesional } from "../product/ProfessionalFields"
+import { PhoneInput } from "../product/PhoneInput"
 import { FotoPerfil, FotoPerfilEditor } from '../product/FotoPerfil'
-import { cerrarSesionDeCuenta } from '../services/authService.js'
 import { useNavigate } from 'react-router-dom'
 import { cerrarSesion } from '../services/authService'
 import { useEffect, useState } from 'react'
@@ -12,7 +15,7 @@ import { darDeBajaAbogado, modificarMiPerfilAbogado, obtenerMiPerfilAbogado, aut
 
 
 
-interface Abogado { whatsappPuedeActivar?: boolean; whatsappBloqueo?: string; cuentaPrueba?: boolean; dniCargado?: boolean; whatsappAutorizado?: boolean; estado: string; fechaRegistro: string; genero: string | null; correoConfirmado: boolean; validacionMatricula: string; domicilio: string; nroMatricula: string; colegioProfesional: string; provincia: string; especialidades: string[]; aniosExperiencia: number; honorarios: number; ubicacion: string; direccionProfesional: string; descripcionProfesional: string; nombre: string; apellido: string; dni: string; fechaNacimiento: string; direccion: string | null; mail: string; nroCelular: string | null; verificacionDni?: string }
+interface Abogado { provincia: string | null; localidad?: string | null; mostrarHonorarios?: boolean; primeraConsultaGratis?: boolean; whatsappPuedeActivar?: boolean; whatsappBloqueo?: string; cuentaPrueba?: boolean; dniCargado?: boolean; whatsappAutorizado?: boolean; estado: string; fechaRegistro: string; genero: string | null; correoConfirmado: boolean; validacionMatricula: string; domicilio: string; nroMatricula: string; colegioProfesional: string; provinciaMatricula?: string | null; especialidades: string[]; aniosExperiencia: number; honorarios: number | null; ubicacion: string; direccionProfesional: string; descripcionProfesional: string; nombre: string; apellido: string; dni: string; fechaNacimiento: string; direccion: string | null; mail: string; nroCelular: string | null; verificacionDni?: string }
 
 
 
@@ -38,6 +41,9 @@ export default function LawyerProfilePage({ navigate, onUpdated }: { navigate: (
   const [error, setError] = useState('')
 
   const [saving, setSaving] = useState(false)
+  const cambio = useCorreoPerfil("abogados")
+  const [confirmando, setConfirmando] = useState(false)
+  const [correoVerificado, setCorreoVerificado] = useState(false)
   const [dniPrueba, setDniPrueba] = useState('')
   const [celularWhatsApp, setCelularWhatsApp] = useState('')
   const [errorWhatsApp, setErrorWhatsApp] = useState('')
@@ -94,11 +100,9 @@ export default function LawyerProfilePage({ navigate, onUpdated }: { navigate: (
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.mail.trim())) e.mail = 'Email inválido'
 
-    for (const key of ['domicilio', 'ubicacion', 'direccionProfesional', 'descripcionProfesional'] as const) {
+    for (const key of ['domicilio', 'direccionProfesional', 'descripcionProfesional'] as const) {
 
-      if (!f[key]?.trim()) e[key] = 'Requerido'
-
-      else if (f[key].trim().length > (key === 'descripcionProfesional' ? 2000 : 255)) e[key] = 'Texto demasiado largo'
+      if ((f[key]?.trim().length ?? 0) > (key === 'descripcionProfesional' ? 2000 : 255)) e[key] = 'Texto demasiado largo'
 
     }
 
@@ -106,18 +110,20 @@ export default function LawyerProfilePage({ navigate, onUpdated }: { navigate: (
 
     if (f.apellido.trim().length > 100) e.apellido = 'Máximo 100 caracteres'
 
-    if (f.mail.trim().length > 255) e.mail = 'Máximo 255 caracteres'
+    if (f.mail.trim().length > 254) e.mail = 'Máximo 254 caracteres'
 
-    if (!f.fechaNacimiento || f.fechaNacimiento >= new Date().toLocaleDateString('sv-SE')) e.fechaNacimiento = 'Ingresá una fecha anterior a hoy'
-
-    if (!/^[+0-9() .-]{6,30}$/.test(f.nroCelular?.trim() ?? '')) e.nroCelular = 'Ingresá un teléfono válido (6 a 30 caracteres)'
+    if (f.nroCelular && !/^[+0-9() .-]{6,30}$/.test(f.nroCelular?.trim() ?? '')) e.nroCelular = 'Ingresá un teléfono válido (6 a 30 caracteres)'
 
     if (!f.especialidades.length || f.especialidades.length > 8 || f.especialidades.some(x => !x.trim() || x.length > 100)) e.especialidades = 'Ingresá entre 1 y 8 especialidades de hasta 100 caracteres'
 
-    if (String(f.aniosExperiencia).trim() === '' || !Number.isInteger(Number(f.aniosExperiencia)) || Number(f.aniosExperiencia) < 0 || Number(f.aniosExperiencia) > 80) e.aniosExperiencia = 'Ingresá entre 0 y 80 años'
+    if (f.aniosExperiencia != null && String(f.aniosExperiencia).trim() !== '' && (!Number.isInteger(Number(f.aniosExperiencia)) || Number(f.aniosExperiencia) < 0 || Number(f.aniosExperiencia) > 80)) e.aniosExperiencia = 'Ingresá entre 0 y 80 años'
 
-    if (!/^\d{1,10}(\.\d{1,2})?$/.test(String(f.honorarios))) e.honorarios = 'Ingresá un importe válido, con hasta 2 decimales'
+    if (f.honorarios != null && String(f.honorarios) !== '' && !/^\d{1,10}(\.\d{1,2})?$/.test(String(f.honorarios))) e.honorarios = 'Ingresá un importe válido, con hasta 2 decimales'
 
+    if (f.provincia !== user?.provincia || f.localidad !== user?.localidad) {
+      if (!f.provincia) e.provincia = "Requerido"
+      if (!f.localidad) e.localidad = "Requerido"
+    }
     return e
 
   }
@@ -144,32 +150,42 @@ export default function LawyerProfilePage({ navigate, onUpdated }: { navigate: (
     catch (ex) { setError((ex as Error).message) } finally { setSaving(false) }
   }
 
-  async function handleSave() {
+  function handleSave() {
 
-    if (!form || !user) return
+    if (!form || !user || saving) return
 
     const e = validate(form); setErrors(e)
 
-    if (Object.keys(e).length) return
+    if (Object.keys(e).length || (!correoDistinto(form.mail,user.mail) && !datosPerfilDistintos(user,form))) return
+    setError('')
+    setConfirmando(true)
+  }
 
+  async function guardarConfirmado(password: string) {
+    if (!form || !user || saving) return
+    const nuevoCorreo = correoDistinto(form.mail,user.mail)
+    const otrosDatos = datosPerfilDistintos(user,form)
     setSaving(true); setError('')
 
     try {
 
-      const actualizado: Abogado = await modificarMiPerfilAbogado({
+      if (nuevoCorreo) await cambio.iniciar(form.mail.trim(), password)
+      const actualizado: Abogado = otrosDatos ? await modificarMiPerfilAbogado({
 
-        nombre: form.nombre.trim(), apellido: form.apellido.trim(), fechaNacimiento: form.fechaNacimiento,
+        nombre: form.nombre.trim(), apellido: form.apellido.trim(),
 
-        mail: form.mail.trim(), nroCelular: form.nroCelular?.trim(), domicilio: form.domicilio.trim(),
+        mail: user.mail, nroCelular: form.nroCelular?.trim(), domicilio: form.domicilio?.trim(),
 
-        especialidades: form.especialidades, aniosExperiencia: Number(form.aniosExperiencia), honorarios: Number(form.honorarios),
+        especialidades: form.especialidades, aniosExperiencia: form.aniosExperiencia == null || String(form.aniosExperiencia) === '' ? null : Number(form.aniosExperiencia), honorarios: form.honorarios == null || String(form.honorarios) === '' ? null : Number(form.honorarios),
 
-        ubicacion: form.ubicacion.trim(), direccionProfesional: form.direccionProfesional.trim(), descripcionProfesional: form.descripcionProfesional.trim(),
+        ...(form.provincia !== user.provincia || form.localidad !== user.localidad ? { provincia: form.provincia, localidad: form.localidad } : {}),
+        direccionProfesional: form.direccionProfesional?.trim(), descripcionProfesional: form.descripcionProfesional?.trim(),
+        mostrarHonorarios: form.mostrarHonorarios ?? true, primeraConsultaGratis: form.primeraConsultaGratis ?? false,
 
-      })
-
-      if(actualizado.correoConfirmado===false){cerrarSesionDeCuenta('ABOGADO');window.location.assign('/confirmar-correo?cuenta=ABOGADO');return}
-      setUser(actualizado); setForm(actualizado); setCelularWhatsApp(actualizado.nroCelular || ''); setEditing(false); setSaved(true); onUpdated()
+      }) : user
+      setUser(actualizado); setForm(actualizado); setCelularWhatsApp(actualizado.nroCelular || ''); setEditing(false); setSaved(otrosDatos); setConfirmando(false);
+      if (nuevoCorreo) cambio.setAbierto(true);
+      onUpdated()
 
       setTimeout(() => setSaved(false), 3000)
 
@@ -222,9 +238,17 @@ export default function LawyerProfilePage({ navigate, onUpdated }: { navigate: (
 
 
 
-      {saved && <div className="mt-6"><Notice kind="ok" title="Datos actualizados correctamente" /></div>}
+      {saved && <div className="mt-6"><Notice kind="ok" title={t("profile.saved")} /></div>}
+      {correoVerificado && <div className="mt-6"><Notice kind="ok" title={t("profile.emailVerified")} /></div>}
+      <div className={cambio.pendiente || cambio.errorCarga ? "mt-6" : undefined}>
+        <VerificarCorreoPerfil<Abogado> cambio={cambio} onConfirm={perfil => {
+          setUser(perfil); setForm(perfil); setCelularWhatsApp(perfil.nroCelular || ''); setCorreoVerificado(true); onUpdated()
+        }} />
+      </div>
+      {confirmando && <ConfirmarCambiosPerfil cambioCorreo={correoDistinto(form.mail,user.mail)} saving={saving}
+        error={error} onClose={() => { setConfirmando(false); setError("") }} onConfirm={guardarConfirmado} />}
 
-      {error && <div className="mt-6"><Notice kind="err" title="No pudimos completar la operación">{error}</Notice></div>}
+      {error && !confirmando && <div className="mt-6"><Notice kind="err" title="No pudimos completar la operación">{error}</Notice></div>}
 
 
 
@@ -242,7 +266,7 @@ export default function LawyerProfilePage({ navigate, onUpdated }: { navigate: (
         <h2 className="text-lg font-semibold">Contacto por WhatsApp</h2>
         <form onSubmit={guardarNumeroWhatsApp} autoComplete="off" className="space-y-3" aria-label="Guardar celular de WhatsApp">
           <label htmlFor="whatsapp-celular" className="block">Celular para WhatsApp</label>
-          <input id="whatsapp-celular" className="field" type="tel" maxLength={35} required disabled={saving || editing} value={celularWhatsApp} onChange={e => { setCelularWhatsApp(e.target.value); setMensajeWhatsApp(''); setErrorWhatsApp('') }} aria-describedby="whatsapp-formato" />
+          <PhoneInput id="whatsapp-celular" className="field" required disabled={saving || editing} value={celularWhatsApp} onChange={value => { setCelularWhatsApp(value); setMensajeWhatsApp(''); setErrorWhatsApp('') }} aria-describedby="whatsapp-formato" />
           <p id="whatsapp-formato" className="text-sm text-ink-2">Formato argentino: +54 9, área y número sin 0 ni 15. Este guardado actualiza el celular de tu perfil.</p>
           <button className="btn btn-secondary" disabled={saving || editing || !celularWhatsApp.trim()}>Guardar celular de WhatsApp</button>
         </form>
@@ -279,7 +303,7 @@ export default function LawyerProfilePage({ navigate, onUpdated }: { navigate: (
 
           {!editing ? (
 
-            <button onClick={() => setEditing(true)} className="btn btn-secondary btn-sm"><Icon name="edit" className="w-4 h-4" />Editar</button>
+            <button onClick={() => setEditing(true)} className="text-sm border px-3 py-1.5 rounded-xl transition-all text-[#926315] border-[#f0a500]/30 hover:border-[#f0a500]/60">{t("auth.modify")}</button>
 
           ) : (
 
@@ -313,11 +337,15 @@ export default function LawyerProfilePage({ navigate, onUpdated }: { navigate: (
 
             </div>
 
-            {renderField('fechaNacimiento', 'Fecha de nacimiento', 'date')}
+            <label className="label">Fecha de nacimiento<input id="pf-fechaNacimiento" className="field mt-1" value={fechaAr(user.fechaNacimiento)} readOnly aria-describedby="pf-fecha-nacimiento-hint" /><span id="pf-fecha-nacimiento-hint" className="block mt-1 text-sm text-ink-2">{t("profile.verifiedBirthDate")}</span></label>
 
             {renderField('mail', 'Email', 'email')}
 
-            {renderField('nroCelular', 'Celular / WhatsApp', 'tel')}
+            <div>
+              <label htmlFor="pf-nroCelular" className="label">Celular / WhatsApp</label>
+              <PhoneInput id="pf-nroCelular" className="field" value={form.nroCelular ?? ''} onChange={v => set('nroCelular', v)} aria-invalid={!!errors.nroCelular} aria-describedby={errors.nroCelular ? 'pf-nroCelular-error' : undefined} />
+              {errors.nroCelular && <p id="pf-nroCelular-error" className="mt-1.5 text-[13px] text-err">{errors.nroCelular}</p>}
+            </div>
 
             {renderField('domicilio', 'Domicilio')}
 
@@ -325,7 +353,7 @@ export default function LawyerProfilePage({ navigate, onUpdated }: { navigate: (
 
             <div><label className="label">Colegio profesional</label><input className="field" disabled value={user.colegioProfesional} /></div>
 
-            <div><label className="label">Provincia de matrículacion</label><input className="field" disabled value={user.provincia} /><p className="mt-1.5 text-[13px] text-ink-3">Datos vinculados a la matrícula validada.</p></div>
+            <div><label className="label">Provincia de matrículacion</label><input className="field" disabled value={user.provinciaMatricula ?? user.provincia ?? ""} /><p className="mt-1.5 text-[13px] text-ink-3">Datos vinculados a la matrícula validada.</p></div>
 
             <Field label="Especialidades (separadas por coma)" id="pf-especialidades" value={form.especialidades.join(',')} onChange={v => setForm(f => f && ({ ...f, especialidades: v.split(',') }))} error={errors.especialidades} />
 
@@ -333,7 +361,10 @@ export default function LawyerProfilePage({ navigate, onUpdated }: { navigate: (
 
             {renderField('honorarios', 'Honorarios', 'number')}
 
-            {renderField('ubicacion', 'Ubicación profesional')}
+            <UbicacionProfesional id="pf" provincia={form.provincia ?? ''} localidad={form.localidad ?? form.ubicacion ?? ''}
+              onChange={(provincia, localidad) => setForm(f => f && ({ ...f, provincia, localidad }))} errors={errors} />
+            <PreferenciasProfesionales mostrarHonorarios={form.mostrarHonorarios ?? true} primeraConsultaGratis={form.primeraConsultaGratis ?? false}
+              onChange={(key, value) => setForm(f => f && ({ ...f, [key]: value }))} />
 
             {renderField('direccionProfesional', 'Dirección profesional')}
 
@@ -356,14 +387,14 @@ export default function LawyerProfilePage({ navigate, onUpdated }: { navigate: (
               ['Colegio profesional', user.colegioProfesional],
 
               ['Provincia', user.provincia],
+              ['Localidad', user.localidad ?? user.ubicacion],
 
               ['Especialidades', user.especialidades.join(', ')],
 
-              ['Años de experiencia', String(user.aniosExperiencia)],
+              ['Años de experiencia', user.aniosExperiencia == null ? '—' : String(user.aniosExperiencia)],
 
-              ['Honorarios', String(user.honorarios)],
+              ['Honorarios', user.honorarios == null ? '—' : String(user.honorarios)],
 
-              ['Ubicación', user.ubicacion],
 
               ['Dirección profesional', user.direccionProfesional],
 

@@ -1,9 +1,75 @@
 package com.abogacia.microservicio_ciudadanos.correo;
-import org.junit.jupiter.api.Test;import static org.junit.jupiter.api.Assertions.*;import static org.mockito.Mockito.*;import static org.mockito.ArgumentMatchers.*;import com.abogacia.microservicio_ciudadanos.entity.*;
+
+import com.abogacia.microservicio_ciudadanos.entity.Ciudadano;
+import com.abogacia.microservicio_ciudadanos.repository.CiudadanoRepository;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.server.ResponseStatusException;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
 class CorreccionesCorreoTest {
+    private final BCryptPasswordEncoder passwords = new BCryptPasswordEncoder(4);
+    private final InterfazCorreo mail = mock(InterfazCorreo.class);
+    private final CiudadanoRepository cuentas = mock(CiudadanoRepository.class);
+    private final CambiarCorreo service = new CambiarCorreo(mail, cuentas, mock(JdbcTemplate.class), passwords);
+
+    private Ciudadano cuenta() {
+        ReflectionTestUtils.setField(service,"em",mock(jakarta.persistence.EntityManager.class));
+        var a = new Ciudadano();
+        a.setMail("old@fixture.invalid");
+        a.setCorreoConfirmado(true);
+        a.setContrasenaHash(passwords.encode("clave-actual"));
+        return a;
+    }
+
+    @Test void mantieneCorreoAnteriorHastaValidarCodigoYNotificaElCambio() {
+        var a = cuenta();
+        assertThrows(ResponseStatusException.class, () -> service.iniciar(a,"new@fixture.invalid","incorrecta"));
+        verifyNoInteractions(mail);
+        assertEquals("new@fixture.invalid",service.iniciar(a," NEW@fixture.invalid ","clave-actual").correoPendiente());
+        assertEquals("old@fixture.invalid",a.getMail());
+        assertTrue(a.getCorreoConfirmado());
+        var codigo = ArgumentCaptor.forClass(String.class);
+        verify(mail).enviarMailConfirmacion(eq("new@fixture.invalid"),codigo.capture());
+        assertTrue(codigo.getValue().matches("[0-9]{6}"));
+        String incorrecto = codigo.getValue().equals("000000") ? "000001" : "000000";
+        assertFalse(service.confirmar(a,incorrecto));
+        assertEquals(1,TokenCorreo.leer(a.getTokenCorreoPendiente()).orElseThrow().intentos());
+        assertTrue(service.confirmar(a,codigo.getValue()));
+        assertEquals("new@fixture.invalid",a.getMail());
+        assertNull(a.getCorreoPendiente());
+        assertFalse(service.confirmar(a,codigo.getValue()));
+        verify(mail).enviarAvisoCambio("old@fixture.invalid");
+    }
+
+    @Test void mismaDireccionNoEnviaYCancelarInvalidaElCodigo() {
+        var a = cuenta();
+        assertNull(service.iniciar(a," OLD@fixture.invalid ","irrelevante").correoPendiente());
+        verifyNoInteractions(mail);
+        service.iniciar(a,"new@fixture.invalid","clave-actual");
+        service.cancelar(a);
+        assertEquals("old@fixture.invalid",a.getMail());
+        assertFalse(service.confirmar(a,"012345"));
+    }
+
+    @Test void codigoVencidoYLimiteDeIntentosExigenReenvio() {
+        var a = cuenta();
+        service.iniciar(a,"new@fixture.invalid","clave-actual");
+        assertThrows(ResponseStatusException.class, () -> service.reenviar(a));
+        a.prepararCambioCorreo("new@fixture.invalid",passwords.encode("012345")+":1:0");
+        assertFalse(service.confirmar(a,"012345"));
+        service.reenviar(a);
+        a.prepararCambioCorreo("new@fixture.invalid",TokenCorreo.guardar("012345",passwords));
+        for (int i=0;i<5;i++) assertFalse(service.confirmar(a,"000000"));
+        assertFalse(service.confirmar(a,"012345"));
+        assertEquals("old@fixture.invalid",a.getMail());
+    }
+
  @Test void normalizaSinEliminarAlias(){assertEquals("usuario+alias@gmail.com",CorreoNormalizado.normalizar(" Usuario+Alias@Gmail.COM "));}
  @Test void cuotaNoSeEludeConMayusculasNiEspacios(){var q=new CuotaCorreo();q.reservar("Usuario@fixture.invalid");q.reservar(" usuario@fixture.invalid ");q.reservar("USUARIO@fixture.invalid");var ex=assertThrows(org.springframework.web.server.ResponseStatusException.class,()->q.reservar("usuario@fixture.invalid"));assertEquals(429,ex.getStatusCode().value());}
- @Test void nuevaDireccionQuedaPendienteSinPerderIdentidad(){var mail=mock(InterfazCorreo.class);var estados=mock(com.abogacia.microservicio_ciudadanos.repository.EstadoRepository.class);when(estados.findByNombreEstado("PENDIENTE")).thenReturn(java.util.Optional.of(new Estado("PENDIENTE")));var service=new CambiarCorreo(mail,estados,mock(org.springframework.jdbc.core.JdbcTemplate.class),new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder());org.springframework.test.util.ReflectionTestUtils.setField(service,"em",mock(jakarta.persistence.EntityManager.class));var a=new Ciudadano();a.setMail("old@fixture.invalid");a.setCorreoConfirmado(true);a.setVerificacionDni("APROBADA");a.setEstado(new Estado("REGISTRADO"));a.setCodigoConfirmacion("anterior");service.cambiar(a," NEW@fixture.invalid ");assertEquals("new@fixture.invalid",a.getMail());assertFalse(a.getCorreoConfirmado());assertEquals("APROBADA",a.getVerificacionDni());assertEquals("PENDIENTE",a.getEstado().getNombreEstado());assertNotEquals("anterior",a.getCodigoConfirmacion());verify(mail).enviarMailConfirmacion(eq("new@fixture.invalid"),anyString());}
- @Test void mismaDireccionNoRevocaNiEnvia(){var mail=mock(InterfazCorreo.class);var jdbc=mock(org.springframework.jdbc.core.JdbcTemplate.class);var service=new CambiarCorreo(mail,mock(com.abogacia.microservicio_ciudadanos.repository.EstadoRepository.class),jdbc,mock(org.springframework.security.crypto.password.PasswordEncoder.class));var a=new Ciudadano();a.setMail("same@fixture.invalid");a.setCorreoConfirmado(true);a.setCodigoConfirmacion("original");service.cambiar(a," SAME@fixture.invalid ");assertTrue(a.getCorreoConfirmado());assertEquals("original",a.getCodigoConfirmacion());verifyNoInteractions(mail,jdbc);}
  @Test void altaLimitadaSinBloquearConfirmacionNormal()throws Exception{var f=new LimiteCorreo();for(int i=0;i<31;i++){var req=new org.springframework.mock.web.MockHttpServletRequest("POST","/api/ciudadanos");var res=new org.springframework.mock.web.MockHttpServletResponse();f.doFilter(req,res,(q,r)->{});assertEquals(i==30?429:200,res.getStatus());}}
 }

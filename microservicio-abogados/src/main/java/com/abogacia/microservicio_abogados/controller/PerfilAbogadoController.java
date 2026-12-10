@@ -9,6 +9,7 @@ import com.abogacia.microservicio_abogados.repository.EstadoRepository;
 import jakarta.validation.constraints.*;
 
 import jakarta.validation.Valid;
+import com.abogacia.microservicio_abogados.correo.CambiarCorreo;
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 
@@ -31,7 +32,7 @@ import java.util.*;
 public class PerfilAbogadoController {
 
  @org.springframework.beans.factory.annotation.Autowired(required=false) private com.abogacia.microservicio_abogados.operativa.CuentaPruebaService pruebas;
- @org.springframework.beans.factory.annotation.Autowired private com.abogacia.microservicio_abogados.correo.CambiarCorreo cambioCorreo;
+ @org.springframework.beans.factory.annotation.Autowired private CambiarCorreo cambioCorreo;
  private final AbogadoRepository abogados;
 
  private final EstadoRepository estados;
@@ -72,10 +73,11 @@ public class PerfilAbogadoController {
 
   r.put("fechaNacimiento",a.getFechaNacimiento()); r.put("mail",a.getMail()); r.put("nroCelular",a.getNroCelular()); r.put("domicilio",a.getDomicilio());
 
-  r.put("nroMatricula",a.getNroMatricula()); r.put("colegioProfesional",a.getColegioProfesional()); r.put("provincia",a.getProvincia());
+  r.put("nroMatricula",a.getNroMatricula()); r.put("colegioProfesional",a.getColegioProfesional()); r.put("provincia",a.getProvinciaProfesional()); r.put("provinciaMatricula",a.getProvincia());
 
   r.put("especialidades",a.getEspecialidades()); r.put("aniosExperiencia",a.getAniosExperiencia()); r.put("honorarios",a.getHonorarios());
 
+  r.put("localidad",a.getLocalidad()); r.put("mostrarHonorarios",a.isMostrarHonorarios()); r.put("primeraConsultaGratis",a.isPrimeraConsultaGratis());
   r.put("ubicacion",a.getUbicacion()); r.put("direccionProfesional",a.getDireccionProfesional()); r.put("descripcionProfesional",a.getDescripcionProfesional()); r.put("verificacionDni",a.getVerificacionDni());
 
   r.put("cuentaPrueba",false); if(pruebas!=null && pruebas.cuenta(a))pruebas.completarPerfil(a,r);
@@ -95,21 +97,76 @@ public class PerfilAbogadoController {
 
   if(abogados.existsByMailIgnoreCaseAndIdAbogadoNot(mail,a.getIdAbogado())) throw new ResponseStatusException(HttpStatus.CONFLICT,"El correo electrónico ya está registrado.");
 
-  if(!com.abogacia.microservicio_abogados.correo.CorreoNormalizado.normalizar(a.getMail()).equals(mail))cambioCorreo.cambiar(a,mail);
-  a.setNombre(r.nombre().trim()); a.setApellido(r.apellido().trim()); a.setFechaNacimiento(r.fechaNacimiento()); a.setMail(mail);
+  if ((r.provincia()!=null || r.localidad()!=null)
+      && (!org.springframework.util.StringUtils.hasText(r.provincia()) || !org.springframework.util.StringUtils.hasText(r.localidad())))
+   throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Seleccioná una provincia y localidad.");
+  if(!com.abogacia.microservicio_abogados.correo.CorreoNormalizado.normalizar(a.getMail()).equals(mail))
+   throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Verificá la nueva dirección desde el flujo de cambio de correo.");
+  a.setNombre(r.nombre().trim()); a.setApellido(r.apellido().trim());
 
-  if(pruebas!=null && pruebas.cuenta(a))pruebas.guardarTelefono(a,r.nroCelular());
-  else { if(!Objects.equals(a.getNroCelular(),r.nroCelular().trim()))whatsapp.revocar(a.getIdAbogado()); a.setNroCelular(r.nroCelular().trim()); }
-  a.setDomicilio(r.domicilio().trim());
+  if (r.nroCelular()!=null) {
+   String telefono=r.nroCelular().isBlank()?null:r.nroCelular().trim();
+   if(pruebas!=null && pruebas.cuenta(a))pruebas.guardarTelefono(a,r.nroCelular());
+   else { if(!Objects.equals(a.getNroCelular(),telefono))whatsapp.revocar(a.getIdAbogado()); a.setNroCelular(telefono); }
+  }
+  if(r.domicilio()!=null)a.setDomicilio(r.domicilio().trim());
 
-  a.setEspecialidades(r.especialidades().stream().map(String::trim).distinct().toList()); a.setAniosExperiencia(r.aniosExperiencia()); a.setHonorarios(r.honorarios());
+  a.setEspecialidades(r.especialidades().stream().map(String::trim).distinct().toList()); a.setAniosExperiencia(r.aniosExperiencia()); if(r.honorarios()!=null)a.setHonorarios(r.honorarios());
+  if(r.mostrarHonorarios()!=null)a.setMostrarHonorarios(r.mostrarHonorarios());
+  if(r.primeraConsultaGratis()!=null)a.setPrimeraConsultaGratis(r.primeraConsultaGratis());
 
-  a.setUbicacion(r.ubicacion().trim()); a.setDireccionProfesional(r.direccionProfesional().trim()); a.setDescripcionProfesional(r.descripcionProfesional().trim());
+  if(r.provincia()!=null) {
+   a.setProvinciaProfesional(r.provincia().trim());
+   a.setLocalidad(r.localidad().trim());
+   a.setUbicacion(a.getLocalidad());
+  } else if(r.ubicacion()!=null && a.getLocalidad()==null) a.setUbicacion(r.ubicacion().trim());
+  a.setDireccionProfesional(r.direccionProfesional()==null?null:r.direccionProfesional().trim());
+  a.setDescripcionProfesional(r.descripcionProfesional()==null?null:r.descripcionProfesional().trim());
 
   abogados.saveAndFlush(a); return respuesta(a);
 
  }
 
+
+
+ @GetMapping("/correo") @Transactional(readOnly=true)
+ public ResponseEntity<CambiarCorreo.Pendiente> estadoCorreo(@AuthenticationPrincipal Jwt jwt) {
+  return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(cambioCorreo.estado(titular(jwt,false)));
+ }
+
+ public record NuevoCorreo(@NotBlank @Email @Size(max=254) String mail, @NotBlank @Size(max=72) String contrasena) {
+  @Override public String toString(){return "NuevoCorreo[datos omitidos]";}
+ }
+
+ @PostMapping("/correo") @Transactional
+ public CambiarCorreo.Pendiente iniciarCorreo(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody NuevoCorreo r) {
+  return cambioCorreo.iniciar(titular(jwt,true),r.mail(),r.contrasena());
+ }
+
+ @PostMapping("/correo/reenviar") @Transactional
+ public CambiarCorreo.Pendiente reenviarCorreo(@AuthenticationPrincipal Jwt jwt) {
+  return cambioCorreo.reenviar(titular(jwt,true));
+ }
+
+ public record CodigoCambioCorreo(@NotBlank @Pattern(regexp="[0-9]{6}") String codigo) {
+  @Override public String toString(){return "CodigoCambioCorreo[datos omitidos]";}
+ }
+
+ @PostMapping("/correo/confirmar") @Transactional
+ public ResponseEntity<?> confirmarCorreo(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody CodigoCambioCorreo r) {
+  var cuenta=titular(jwt,true);
+  // Devolver el error permite confirmar en la transacción el intento fallido.
+  if(!cambioCorreo.confirmar(cuenta,r.codigo())) {
+   return ResponseEntity.badRequest().body(java.util.Map.of("error","Código incorrecto, vencido o sin intentos disponibles."));
+  }
+  return respuesta(cuenta);
+ }
+
+ @DeleteMapping("/correo") @Transactional
+ public ResponseEntity<Void> cancelarCorreo(@AuthenticationPrincipal Jwt jwt) {
+  cambioCorreo.cancelar(titular(jwt,true));
+  return ResponseEntity.noContent().build();
+ }
 
  public record DniPruebaRequest(@NotBlank @Pattern(regexp="[0-9]{7,8}") String dni){@Override public String toString(){return "DniPruebaRequest[omitido]";}}
  @PostMapping("/dni-prueba") @Transactional
@@ -159,6 +216,7 @@ public class PerfilAbogadoController {
    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Para confirmar la baja, ingresa el correo de tu cuenta y confirma la operacion.");
   var estado=estados.findByNombreEstado("BAJA").orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,"No se pudo registrar la baja. Intenta nuevamente."));
   a.setEstado(estado);
+  a.prepararCambioCorreo(null,null);
   a.setAccesoRegistroHash(null);a.setAccesoRegistroVence(null);
   a.setCodigoConfirmacion(null);a.setConfirmacionVence(null);
   abogados.saveAndFlush(a);

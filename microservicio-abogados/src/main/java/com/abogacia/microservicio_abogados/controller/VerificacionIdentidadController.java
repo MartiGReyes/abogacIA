@@ -21,6 +21,12 @@ public class VerificacionIdentidadController {
     private final Map<String,List<Instant>> intentos=new HashMap<>();
     public VerificacionIdentidadController(VerificacionIdentidadGestor gestor,RegistrarAbogadoGestor registro){this.gestor=gestor;this.registro=registro;}
     public record ConsentimientoRequest(@AssertTrue boolean consentimiento,@NotBlank @Size(max=100) String avisoVersion) {}
+    public record ReactivarRequest(@NotBlank @Pattern(regexp="[0-9]{7,8}") String dni,
+                                  @NotBlank @Email @Size(max=254) String mail,
+                                  @NotBlank @Size(max=72) String contrasena) {
+        public ReactivarRequest {mail=com.abogacia.microservicio_abogados.correo.CorreoNormalizado.normalizar(mail);}
+        @Override public String toString(){return "ReactivarRequest[datos omitidos]";}
+    }
     @GetMapping("/aviso") public DiditConfig.Aviso aviso(){return gestor.aviso();}
     @PostMapping("/cerrar") public Map<String,Boolean> cerrar(@RequestHeader(value="X-Registro-Token",required=false) String token){gestor.cerrar(token);return Map.of("cerrado",true);}
     /** Paso 1: inicia la solicitud y entrega el token temporal para Didit y para completar la cuenta. */
@@ -29,6 +35,13 @@ public class VerificacionIdentidadController {
         // Starting a request reveals no secret, so the limit only guards against bulk creation from one address.
         limitar("ip:"+request.getRemoteAddr());
         return registro.iniciar(r);
+    }
+    @PostMapping("/reactivar")
+    public RegistrarAbogadoGestor.Reactivacion reactivar(@Valid @RequestBody ReactivarRequest r,HttpServletRequest request){
+        limitar("ip:"+request.getRemoteAddr());
+        limitar("mail:"+VerificacionIdentidadGestor.hash(r.mail()));
+        limitar("reactivar-dni:"+VerificacionIdentidadGestor.hash(r.dni()));
+        return registro.reactivar(r.dni(),r.mail(),r.contrasena());
     }
     /** Paso 4: con la identidad aprobada, crea la cuenta y envía el código de confirmación del correo. */
     @PostMapping("/cuenta") @ResponseStatus(HttpStatus.CREATED)

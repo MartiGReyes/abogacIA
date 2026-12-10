@@ -1,6 +1,6 @@
 import { FotoPerfil, FotoPerfilEditor } from './FotoPerfil'
 import { Estadisticas } from "./Estadisticas"
-import { SolicitudesPanel, Valoraciones } from "./Solicitudes"
+import { SolicitudesPanel } from "./Solicitudes"
 import { t, uiText, formatNumber } from "../i18n/core"
 import { useEffect, useState } from "react"
 import {
@@ -158,7 +158,6 @@ export function Dashboard({ section = "dashboard", navigate }: { section?: Secti
             </div>
             {contactos.loading ? <p className="loading-line">Cargando…</p> : <ContactList onReload={() => setVersion(v => v + 1)} rows={contactos.data} compact onShowAll={() => navigate("statistics")} />}
           </Card>
-          <Card><Valoraciones propias /></Card>
           <CaseManager compact rows={casos} reload={() => setCasesVersion((v) => v + 1)} onShowAll={() => navigate("cases")} />
         </>
       )}

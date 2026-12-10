@@ -14,7 +14,10 @@ import { obtenerSesion } from "../services/authService.js"
 interface Sesion {
   rol: "CIUDADANO" | "ABOGADO" | "ADMIN"
   token: string
+  idUsuario?: string | number
 }
+
+type PerfilSesion = { nombre: string; apellido: string; mail: string; cuentaPrueba?: boolean; nroCelular?: string | null }
 
 /** Orientación real (n8n) y, si hay un ciudadano con sesión, copia en su historial. */
 async function orientarYGuardar(texto: string) {
@@ -28,7 +31,8 @@ async function orientarYGuardar(texto: string) {
 
 function useStoreValue() {
   const sesion = useSesion() as Sesion | null
-  const [perfil, setPerfil] = useState<{ nombre: string; apellido: string; mail: string; cuentaPrueba?: boolean } | null>(null)
+  const [perfilCargado, setPerfil] = useState<{ token: string; datos: PerfilSesion } | null>(null)
+  const perfil = perfilCargado?.token === sesion?.token ? perfilCargado?.datos : null
   const [perfilVersion, setPerfilVersion] = useState(0)
   const [catalog, setCatalog] = useState<Lawyer[]>([])
   const [catalogLoading, setCatalogLoading] = useState(true)
@@ -43,7 +47,6 @@ function useStoreValue() {
   const [chatOpen, setChatOpen] = useState(false)
   const [toast, setToast] = useState("")
   const [information, setInformation] = useState<{ title: string; body: string } | null>(null)
-  const [homeSection, setHomeSection] = useState("")
 
   // Datos de la barra de navegación: perfil del ciudadano o del abogado con sesión.
   useEffect(() => {
@@ -54,8 +57,8 @@ function useStoreValue() {
     let activo = true
     const datos = sesion.rol === "ABOGADO" ? obtenerMiPerfilAbogado() : obtenerMisDatos()
     datos
-      .then((c: { nombre: string; apellido: string; mail: string; cuentaPrueba?: boolean }) => {
-        if (activo) setPerfil(c)
+      .then((c: PerfilSesion) => {
+        if (activo) setPerfil({ token: sesion.token, datos: c })
       })
       .catch(() => {
         if (activo) setPerfil(null)
@@ -182,6 +185,7 @@ function useStoreValue() {
   return {
     sesion,
     user,
+    telefonoCiudadano: sesion?.rol === "CIUDADANO" ? perfil?.nroCelular : null,
     refreshUser: () => setPerfilVersion((v) => v + 1),
     lawyers: catalog,
     catalogLoading,
@@ -201,8 +205,6 @@ function useStoreValue() {
     setToast,
     information,
     setInformation,
-    homeSection,
-    setHomeSection,
     conversation,
   }
 }

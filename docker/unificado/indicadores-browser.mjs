@@ -30,12 +30,15 @@ try{
  await expect(page.locator('article.contact-card').filter({hasText:'Prueba visual de ingresos US19-27 caso 2.'})).toContainText('Sin ingreso registrado');
  await page.getByLabel('Mes y año de ingresos mensuales').fill('2001-02');
  const mensual=page.locator('section.kpi').filter({has:page.getByRole('heading',{name:'Ingreso mensual',exact:true})});await expect(mensual).toContainText('1.234,56');
- await page.getByLabel('Período de consultas e ingresos').selectOption('Personalizado');await page.getByLabel('Fecha inicial').fill('2001-02-01');await page.getByLabel('Fecha final').fill('2001-02-28');
- const rango=page.locator('section.kpi').filter({has:page.getByRole('heading',{name:'Ingreso del período',exact:true})});await expect(rango).toContainText('1.234,56');
- await expect(page.getByRole('group',{name:'Ingresos registrados en pesos argentinos por período'})).toBeVisible();
+ const evolucion=page.getByRole('region',{name:'Evolución de ingresos por período'});
+ await evolucion.getByRole('textbox',{name:'Fecha desde'}).fill('01/02/2001');await evolucion.getByRole('textbox',{name:'Fecha hasta'}).fill('28/02/2001');
+ await evolucion.getByRole('button',{name:'Filtrar',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Ingreso del período',exact:true})).toHaveCount(0);
+ await expect(page.getByRole('group',{name:'Ingresos registrados en pesos argentinos por período'})).toContainText('1.234,56');
   await expect(page.getByRole('group',{name:'Ingresos registrados en pesos argentinos por período'}).getByText('Sin registros',{exact:true}).first()).toBeVisible();
  await page.screenshot({path:'.codex-tmp/us19-27-estadisticas.png',fullPage:true});
- await page.getByLabel('Fecha inicial').fill('2001-03-01');await expect(page.getByRole('alert')).toContainText('intervalo válido');await expect(page.getByRole('heading',{name:'Ingreso del período',exact:true})).not.toBeVisible();
+ await evolucion.getByRole('textbox',{name:'Fecha desde'}).fill('01/03/2001');await evolucion.getByRole('button',{name:'Filtrar',exact:true}).click();
+ await expect(evolucion.getByRole('alert')).toContainText('no puede ser posterior');await expect(evolucion.getByRole('group',{name:'Ingresos registrados en pesos argentinos por período'})).toBeVisible();
  if(errors.length)throw Error(errors.join('; '));console.log('Navegador: indicadores, registro cero, corrección decimal, mes, período, gráfico y fechas inválidas OK. Sin errores JavaScript.');
 }finally{
  await browser.close();

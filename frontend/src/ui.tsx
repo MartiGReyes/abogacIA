@@ -22,10 +22,14 @@ export const RUTAS: Record<Page, string> = {
 /** Navega por nombre de página, como el diseño original, pero usando URLs reales (Didit vuelve a una URL). */
 export function useNavegar() {
   const navigate = useNavigate()
-  const { pathname } = useLocation()
+  const { pathname, hash } = useLocation()
   return (p: Page) => {
     // Al cambiar de página se arranca arriba sin animación; en la misma página se sube suavemente.
-    if (pathname === RUTAS[p]) { window.scrollTo({ top: 0, behavior: 'smooth' }); return }
+    if (pathname === RUTAS[p]) {
+      if (p === 'home' && hash === '#catalog') navigate(RUTAS[p])
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+      return
+    }
     navigate(RUTAS[p]); window.scrollTo({ top: 0, behavior: 'instant' })
   }
 }

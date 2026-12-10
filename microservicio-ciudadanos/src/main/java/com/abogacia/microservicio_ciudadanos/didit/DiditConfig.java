@@ -34,7 +34,7 @@ public class DiditConfig {
         try { UUID.fromString(workflow); } catch (IllegalArgumentException e) { configured=false; }
         String text="Responsable: " + responsable + ". Finalidad: verificar tu identidad para el registro como ciudadano en abogacIA. "
                 + "Didit procesará tu DNI argentino, imágenes del documento, captura facial, prueba de vida y comparación facial (Face Match). "
-                + "La captura se realiza en Didit; abogacIA conserva referencias, estados, fechas y constancia de consentimiento, sin medios biométricos. "
+                + "La captura se realiza en Didit; abogacIA conserva referencias, estados, fechas, constancia de consentimiento y los datos leídos de tu documento (nombre, apellido, fecha de nacimiento, género y domicilio) para crear tu cuenta, sin medios biométricos. "
                 + "Conservación y eliminación en Didit: " + retencion + ". Procesamiento y transferencias: " + ubicacion
                 + ". Uso para mejora de modelos: " + modelos + ". Contacto para consultas, retiro del consentimiento y solicitudes sobre tus datos: "
                 + contacto + ". Podés no consentir; tu cuenta permanecerá pendiente y no podrás iniciar sesión. "

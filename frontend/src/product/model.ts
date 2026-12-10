@@ -1,4 +1,5 @@
-import { formatMoney, formatDate } from "../i18n/core"
+import { formatMoney, formatDate, formatDateTime, TIME_ZONE } from "../i18n/core"
+import { dateKeyInZone } from "../i18n/dateTime.js"
 export type { Page } from "../ui"
 
 /** Usuario con sesión, armado a partir del JWT y del perfil del microservicio correspondiente. */
@@ -22,6 +23,9 @@ export interface PerfilContacto {
   telefonoEnmascarado?: string | null
   cuentaPrueba?: boolean
   matriculaVerificada?: boolean
+  localidad?: string | null
+  mostrarHonorarios?: boolean
+  primeraConsultaGratis?: boolean
   ubicacion?: string | null
   provincia?: string | null
   descripcionProfesional?: string | null
@@ -49,14 +53,14 @@ export interface Lawyer {
 }
 
 export function toLawyer(p: PerfilContacto): Lawyer {
-  const fee = p.honorarios == null || p.honorarios === "" ? null : Number(p.honorarios)
+  const fee = p.mostrarHonorarios === false || p.honorarios == null || p.honorarios === "" ? null : Number(p.honorarios)
   return {
     id: `${p.referencia.tipo}:${p.referencia.id}`,
     name: `${p.nombre} ${p.apellido ?? ""}`.trim(),
     initials: `${p.nombre?.[0] ?? ""}${p.apellido?.[0] ?? ""}`.toUpperCase(),
     specialty: p.especialidades[0] ?? "",
     specialties: p.especialidades,
-    location: [p.ubicacion, p.provincia].filter(Boolean).join(", ") || "Córdoba",
+    location: [p.localidad || p.ubicacion, p.provincia].filter(Boolean).join(", ") || "—",
     description: p.descripcionProfesional?.trim() || "",
     fee: fee != null && Number.isFinite(fee) ? fee : null,
     years: p.aniosExperiencia ?? null,
@@ -112,23 +116,9 @@ export const AREAS = [
 
 export const money = formatMoney
 export const localDate = formatDate
-export const localDateTime = (value: string) =>
-  new Intl.DateTimeFormat("es-AR", {
-    timeZone: "America/Argentina/Cordoba",
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date(value))
+export const localDateTime = formatDateTime
 
-export const dateKey = (date = new Date()) =>
-  new Intl.DateTimeFormat("sv-SE", {
-    timeZone: "America/Argentina/Cordoba",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(date)
+export const dateKey = (date = new Date()) => dateKeyInZone(date, TIME_ZONE)
 
 export const PERIODS = ["Hoy", "Esta semana", "Este mes", "Últimos 3 meses", "Este año", "Personalizado"] as const
 export type Period = (typeof PERIODS)[number]

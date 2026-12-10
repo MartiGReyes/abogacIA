@@ -57,6 +57,9 @@ public interface AbogadoRepository extends JpaRepository<AbogadoRegistrado, Long
     Optional<AbogadoRegistrado> findByMailForUpdate(@org.springframework.data.repository.query.Param("mail") String mail);
 
     Optional<AbogadoRegistrado> findByDni(String dni);
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select a from AbogadoRegistrado a where a.dni = :dni")
+    Optional<AbogadoRegistrado> findByDniForUpdate(@org.springframework.data.repository.query.Param("dni") String dni);
 
     Optional<AbogadoRegistrado> findByNroMatricula(String nroMatricula);
 

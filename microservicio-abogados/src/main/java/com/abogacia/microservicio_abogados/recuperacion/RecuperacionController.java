@@ -48,7 +48,7 @@ public class RecuperacionController {
   if(ids.isEmpty())throw invalido();long id=((Number)ids.getFirst().get("id")).longValue();
   var tokens=jdbc.queryForList("select cuenta_id from recuperacion_cuenta where cuenta_id=? and token_hash=? and vence>CURRENT_TIMESTAMP for update",id,hash(r.token()));
   if(tokens.isEmpty())throw invalido();
-  int changed=jdbc.update("update abogados_registrados set contrasena_hash=? where id_abogado=? and correo_confirmado=true and id_estado in(select id_estado from estado where nombre_estado not in ('BAJA','SUSPENDIDO'))",passwords.encode(r.contrasena()),id);
+  int changed=jdbc.update("update abogados_registrados set contrasena_hash=?,correo_pendiente=null,token_correo_pendiente=null where id_abogado=? and correo_confirmado=true and id_estado in(select id_estado from estado where nombre_estado not in ('BAJA','SUSPENDIDO'))",passwords.encode(r.contrasena()),id);
   if(changed!=1)throw invalido();jdbc.update("delete from recuperacion_cuenta where cuenta_id=?",id);
   return Map.of("mensaje","Contraseña actualizada. Iniciá sesión con esta cuenta.");
  }

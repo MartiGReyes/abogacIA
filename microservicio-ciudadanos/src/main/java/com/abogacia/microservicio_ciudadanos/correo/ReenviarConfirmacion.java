@@ -8,10 +8,10 @@ public class ReenviarConfirmacion {
   var found=repository.findByMailForUpdate(mail.trim().toLowerCase(java.util.Locale.ROOT));if(found.isEmpty())return;var a=found.get();
   if(Boolean.TRUE.equals(a.getCorreoConfirmado())||!"PENDIENTE".equals(a.getEstado().getNombreEstado()))return;
 
-  long deadline=0;try{deadline=Long.parseLong(a.getCodigoConfirmacion().split(":")[1]);}catch(Exception ignored){}
-  if(deadline>java.time.Instant.now().plusSeconds(1740).getEpochSecond())return;
-  String code=com.abogacia.microservicio_ciudadanos.correo.TokenCorreo.nuevo();
-  a.setCodigoConfirmacion(com.abogacia.microservicio_ciudadanos.correo.TokenCorreo.guardar(code));
+  if(a.getCodigoConfirmacion()==null && !"APROBADA".equals(a.getVerificacionDni()))return;
+  if(TokenCorreo.leer(a.getCodigoConfirmacion()).filter(token -> token.esperaReenvio(java.time.Instant.now())).isPresent())return;
+  String code=TokenCorreo.nuevo();
+  a.setCodigoConfirmacion(TokenCorreo.guardar(code,passwords));
   repository.saveAndFlush(a);correo.enviarMailConfirmacion(a.getMail(),code);
  }
 }

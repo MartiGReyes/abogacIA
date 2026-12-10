@@ -5,6 +5,7 @@ import fr from "./locales/fr.json" with { type: "json" }
 import it from "./locales/it.json" with { type: "json" }
 import de from "./locales/de.json" with { type: "json" }
 import labels from "./labels.json" with { type: "json" }
+import { formatDateTime24 } from "./dateTime.js"
 
 export const languages = [
   { locale: "es-AR", code: "ES", name: "Español (Argentina)" },
@@ -176,6 +177,8 @@ export const formatDate = (value: string) =>
     month: "2-digit",
     year: "numeric",
   }).format(new Date(value.includes("T") ? value : `${value}T12:00:00-03:00`))
+export const formatDateTime = (value: string) =>
+  formatDateTime24(value, intlLocale(), TIME_ZONE)
 export const formatMonth = (value: string) =>
   new Intl.DateTimeFormat(intlLocale(), {
     timeZone: TIME_ZONE,

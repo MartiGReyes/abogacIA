@@ -1,52 +1,59 @@
 package com.abogacia.microservicio_ciudadanos.gestor;
 
+import com.abogacia.microservicio_ciudadanos.correo.TokenCorreo;
 import com.abogacia.microservicio_ciudadanos.dto.CiudadanoResponse;
 import com.abogacia.microservicio_ciudadanos.dto.ConfirmarRegistroRequest;
-import com.abogacia.microservicio_ciudadanos.entity.Ciudadano;
 import com.abogacia.microservicio_ciudadanos.repository.CiudadanoRepository;
+import java.time.Instant;
+import java.util.Optional;
+import java.util.Set;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class ConfirmarRegistroGestor {
 
     private final CiudadanoRepository ciudadanoRepository;
     private final VerificarDniCiudadanoGestor verificarDniCiudadanoGestor;
+    private final PasswordEncoder passwords;
 
-    public ConfirmarRegistroGestor(
-            CiudadanoRepository ciudadanoRepository,
-            VerificarDniCiudadanoGestor verificarDniCiudadanoGestor
-    ) {
+    public ConfirmarRegistroGestor(CiudadanoRepository ciudadanoRepository,
+                                   VerificarDniCiudadanoGestor verificarDniCiudadanoGestor,
+                                   PasswordEncoder passwords) {
         this.ciudadanoRepository = ciudadanoRepository;
         this.verificarDniCiudadanoGestor = verificarDniCiudadanoGestor;
+        this.passwords = passwords;
     }
 
     @Transactional
-    public CiudadanoResponse confirmar(
-            ConfirmarRegistroRequest request
-    ) {
+    public Optional<CiudadanoResponse> confirmar(ConfirmarRegistroRequest request) {
+        var encontrado = ciudadanoRepository.findByMailForUpdate(request.getMail());
+        if (encontrado.isEmpty()) return Optional.empty();
 
-        Ciudadano ciudadano = ciudadanoRepository
-                .findByCodigoConfirmacionForUpdate(com.abogacia.microservicio_ciudadanos.correo.TokenCorreo.hash(request.getCodigo()))
-                .orElseThrow(() ->
-                        new IllegalArgumentException(
-                                "El código de confirmación es incorrecto."
-                        )
-                );
+        var ciudadano = encontrado.get();
+        if (ciudadano.getEstado() == null || Set.of("BAJA", "SUSPENDIDO").contains(ciudadano.getEstado().getNombreEstado())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Cuenta no habilitada.");
+        }
+        if (Boolean.TRUE.equals(ciudadano.getCorreoConfirmado())) return Optional.empty();
 
-        if (ciudadano.getEstado() == null || java.util.Set.of("BAJA", "SUSPENDIDO").contains(ciudadano.getEstado().getNombreEstado()))
-            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN, "Cuenta no habilitada.");
+        var vigente = TokenCorreo.leer(ciudadano.getCodigoConfirmacion())
+                .filter(token -> token.admiteIntento(Instant.now()));
+        if (vigente.isEmpty()) return Optional.empty();
 
-        if(Boolean.TRUE.equals(ciudadano.getCorreoConfirmado()) || !com.abogacia.microservicio_ciudadanos.correo.TokenCorreo.vigente(ciudadano.getCodigoConfirmacion()))throw new IllegalArgumentException("El código de confirmación es incorrecto.");
-        // La cuenta sigue PENDIENTE hasta que Didit apruebe la identidad.
+        var token = vigente.get();
+        if (!token.coincide(request.getCodigo(), passwords)) {
+            // El controlador responde con error despu?s de confirmar la transacci?n.
+            ciudadano.setCodigoConfirmacion(token.registrarIntento());
+            return Optional.empty();
+        }
+
         ciudadano.setCorreoConfirmado(true);
         verificarDniCiudadanoGestor.actualizarEstado(ciudadano);
-
-        // Una vez utilizado, eliminamos el código de confirmación.
         ciudadano.setCodigoConfirmacion(null);
-
         ciudadanoRepository.save(ciudadano);
-
-        return new CiudadanoResponse(ciudadano);
+        return Optional.of(new CiudadanoResponse(ciudadano));
     }
 }

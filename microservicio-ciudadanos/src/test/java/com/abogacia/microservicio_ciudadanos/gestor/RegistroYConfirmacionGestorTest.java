@@ -1,6 +1,6 @@
 package com.abogacia.microservicio_ciudadanos.gestor;
 
-import com.abogacia.microservicio_ciudadanos.correo.InterfazCorreo;
+import com.abogacia.microservicio_ciudadanos.correo.TokenCorreo;
 import com.abogacia.microservicio_ciudadanos.dto.CiudadanoResponse;
 import com.abogacia.microservicio_ciudadanos.dto.ConfirmarRegistroRequest;
 import com.abogacia.microservicio_ciudadanos.dto.RegistrarCiudadanoRequest;
@@ -20,8 +20,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -32,7 +30,6 @@ class RegistroYConfirmacionGestorTest {
     private CiudadanoRepository ciudadanoRepository;
     private EstadoRepository estadoRepository;
     private PasswordEncoder passwordEncoder;
-    private InterfazCorreo interfazCorreo;
     private RegistrarCiudadanoGestor registrarGestor;
     private ConfirmarRegistroGestor confirmarGestor;
 
@@ -40,31 +37,25 @@ class RegistroYConfirmacionGestorTest {
     void setUp() {
         ciudadanoRepository = mock(CiudadanoRepository.class);
         estadoRepository = mock(EstadoRepository.class);
-        passwordEncoder = mock(PasswordEncoder.class);
-        interfazCorreo = mock(InterfazCorreo.class);
+        passwordEncoder = org.mockito.Mockito.spy(new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder(4));
         registrarGestor = new RegistrarCiudadanoGestor(
                 ciudadanoRepository,
                 estadoRepository,
-                passwordEncoder,
-                interfazCorreo
+                passwordEncoder
         );
         confirmarGestor = new ConfirmarRegistroGestor(
                 ciudadanoRepository,
-                new VerificarDniCiudadanoGestor(estadoRepository)
+                new VerificarDniCiudadanoGestor(estadoRepository), passwordEncoder
         );
 
-        when(ciudadanoRepository.save(any(Ciudadano.class)))
+        when(ciudadanoRepository.saveAndFlush(any(Ciudadano.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
-        when(passwordEncoder.encode("clave-segura"))
-                .thenReturn("hash-seguro");
     }
 
     @Test
-    void registroCorrectoCreaCiudadanoPendienteYEnviaCodigo() {
+    void registroCorrectoCreaCiudadanoPendienteSinDatosPersonales() {
         RegistrarCiudadanoRequest request = solicitudValida();
-        when(ciudadanoRepository.existsByDni(request.getDni()))
-                .thenReturn(false);
-        when(ciudadanoRepository.existsByMail(request.getMail()))
+        when(ciudadanoRepository.existsByMail(request.mail()))
                 .thenReturn(false);
         when(estadoRepository.findByNombreEstado("PENDIENTE"))
                 .thenReturn(Optional.of(new Estado("PENDIENTE")));
@@ -72,19 +63,21 @@ class RegistroYConfirmacionGestorTest {
         CiudadanoResponse response = registrarGestor.registrar(request);
 
         assertEquals("PENDIENTE", response.getEstado());
-        assertEquals(request.getDni(), response.getDni());
+        assertEquals(request.dni(), response.getDni());
+        assertNull(response.getNroCelular());
+        assertNull(response.getNombre());
+        assertNull(response.getApellido());
+        assertNull(response.getFechaNacimiento());
         verify(passwordEncoder).encode("clave-segura");
-        verify(interfazCorreo).enviarMailConfirmacion(
-                eq(request.getMail()),
-                anyString()
-        );
     }
 
     @Test
     void registroRechazaDniDuplicado() {
         RegistrarCiudadanoRequest request = solicitudValida();
-        when(ciudadanoRepository.existsByDni(request.getDni()))
-                .thenReturn(true);
+        var existente = new Ciudadano();
+        existente.setEstado(new Estado("REGISTRADO"));
+        existente.setMail(request.mail());
+        when(ciudadanoRepository.findByDni(request.dni())).thenReturn(Optional.of(existente));
 
         IllegalArgumentException exception = assertThrows(
                 IllegalArgumentException.class,
@@ -95,17 +88,31 @@ class RegistroYConfirmacionGestorTest {
                 "Ya existe un ciudadano registrado con ese DNI.",
                 exception.getMessage()
         );
-        verify(ciudadanoRepository, never()).save(any(Ciudadano.class));
-        verify(interfazCorreo, never())
-                .enviarMailConfirmacion(anyString(), anyString());
+        verify(ciudadanoRepository, never()).saveAndFlush(any(Ciudadano.class));
+    }
+
+    @Test
+    void registroDeCuentaDadaDeBajaOfreceReactivarSoloConElMismoCorreo() {
+        var request = solicitudValida();
+        var existente = new Ciudadano();
+        existente.setEstado(new Estado("BAJA"));
+        existente.setMail(" ANA@example.com ");
+        when(ciudadanoRepository.findByDni(request.dni())).thenReturn(Optional.of(existente));
+
+        assertEquals("Reactivar cuenta", assertThrows(IllegalArgumentException.class,
+                () -> registrarGestor.registrar(request)).getMessage());
+        var otroCorreo = new RegistrarCiudadanoRequest(request.dni(), "otro@example.com",
+                request.contrasena(), request.confirmarContrasena());
+        assertEquals("Ya existe un ciudadano registrado con ese DNI.", assertThrows(IllegalArgumentException.class,
+                () -> registrarGestor.registrar(otroCorreo)).getMessage());
+        assertEquals("BAJA", existente.getEstado().getNombreEstado());
+        verify(ciudadanoRepository, never()).saveAndFlush(any(Ciudadano.class));
     }
 
     @Test
     void registroRechazaMailDuplicado() {
         RegistrarCiudadanoRequest request = solicitudValida();
-        when(ciudadanoRepository.existsByDni(request.getDni()))
-                .thenReturn(false);
-        when(ciudadanoRepository.existsByMail(request.getMail()))
+        when(ciudadanoRepository.existsByMail(request.mail()))
                 .thenReturn(true);
 
         IllegalArgumentException exception = assertThrows(
@@ -117,38 +124,25 @@ class RegistroYConfirmacionGestorTest {
                 "Ya existe un ciudadano registrado con ese correo.",
                 exception.getMessage()
         );
-        verify(ciudadanoRepository, never()).save(any(Ciudadano.class));
-        verify(interfazCorreo, never())
-                .enviarMailConfirmacion(anyString(), anyString());
+        verify(ciudadanoRepository, never()).saveAndFlush(any(Ciudadano.class));
     }
 
     @Test
-    void registroRechazaMenorDeEdad() {
-        RegistrarCiudadanoRequest request = solicitudValida();
-        request.setFechaNacimiento(LocalDate.now().minusYears(17));
-
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class,
-                () -> registrarGestor.registrar(request)
-        );
-
-        assertEquals(
-                "El ciudadano debe ser mayor de edad.",
-                exception.getMessage()
-        );
-        verify(ciudadanoRepository, never()).save(any(Ciudadano.class));
-        verify(interfazCorreo, never())
-                .enviarMailConfirmacion(anyString(), anyString());
+    void registroRechazaContrasenasDistintas() {
+        var request = new RegistrarCiudadanoRequest("12345678", "ana@example.com", "clave-segura", "otra-clave");
+        assertThrows(IllegalArgumentException.class, () -> registrarGestor.registrar(request));
+        verify(ciudadanoRepository, never()).saveAndFlush(any(Ciudadano.class));
     }
 
     @Test
     void confirmacionCorrectaConfirmaCorreoPeroQuedaPendienteHastaDidit() {
-        Ciudadano ciudadano = ciudadanoPendiente("123456");
-        ConfirmarRegistroRequest request = solicitudConfirmacion("123456");
-        when(ciudadanoRepository.findByCodigoConfirmacionForUpdate(com.abogacia.microservicio_ciudadanos.correo.TokenCorreo.hash(request.getCodigo())))
+        String codigo = "012345";
+        Ciudadano ciudadano = ciudadanoPendiente(codigo);
+        ConfirmarRegistroRequest request = solicitudConfirmacion(codigo);
+        when(ciudadanoRepository.findByMailForUpdate(ciudadano.getMail()))
                 .thenReturn(Optional.of(ciudadano));
 
-        CiudadanoResponse response = confirmarGestor.confirmar(request);
+        CiudadanoResponse response = confirmarGestor.confirmar(request).orElseThrow();
 
         assertEquals("PENDIENTE", response.getEstado());
         assertTrue(response.getCorreoConfirmado());
@@ -162,7 +156,7 @@ class RegistroYConfirmacionGestorTest {
     void confirmarCorreoNoPuedeQuitarUnaSuspension() {
         Ciudadano ciudadano = ciudadanoPendiente("123456");
         ciudadano.setEstado(new Estado("SUSPENDIDO"));
-        when(ciudadanoRepository.findByCodigoConfirmacionForUpdate(com.abogacia.microservicio_ciudadanos.correo.TokenCorreo.hash("123456")))
+        when(ciudadanoRepository.findByMailForUpdate(ciudadano.getMail()))
                 .thenReturn(Optional.of(ciudadano));
         assertThrows(org.springframework.web.server.ResponseStatusException.class,
                 () -> confirmarGestor.confirmar(solicitudConfirmacion("123456")));
@@ -172,31 +166,29 @@ class RegistroYConfirmacionGestorTest {
 
     @Test
     void confirmacionRechazaCodigoIncorrecto() {
-        ConfirmarRegistroRequest request = solicitudConfirmacion("000000");
+        Ciudadano ciudadano = ciudadanoPendiente("012345");
+        when(ciudadanoRepository.findByMailForUpdate(ciudadano.getMail())).thenReturn(Optional.of(ciudadano));
 
-        IllegalArgumentException exception = assertThrows(
-                IllegalArgumentException.class,
-                () -> confirmarGestor.confirmar(request)
-        );
-
-        assertEquals(
-                "El código de confirmación es incorrecto.",
-                exception.getMessage()
-        );
+        assertTrue(confirmarGestor.confirmar(solicitudConfirmacion("000000")).isEmpty());
+        assertEquals(1, TokenCorreo.leer(ciudadano.getCodigoConfirmacion()).orElseThrow().intentos());
         verify(estadoRepository, never())
                 .findByNombreEstado("REGISTRADO");
         verify(ciudadanoRepository, never()).save(any(Ciudadano.class));
     }
 
+    @Test
+    void confirmacionRechazaCodigoVencido() {
+        String codigo = TokenCorreo.nuevo();
+        Ciudadano ciudadano = ciudadanoPendiente(codigo);
+        ciudadano.setCodigoConfirmacion(passwordEncoder.encode(codigo) + ":1:0");
+        when(ciudadanoRepository.findByMailForUpdate(ciudadano.getMail())).thenReturn(Optional.of(ciudadano));
+
+        assertTrue(confirmarGestor.confirmar(solicitudConfirmacion(codigo)).isEmpty());
+        verify(ciudadanoRepository, never()).save(any(Ciudadano.class));
+    }
+
     private RegistrarCiudadanoRequest solicitudValida() {
-        RegistrarCiudadanoRequest request = new RegistrarCiudadanoRequest();
-        request.setNombre("Ana");
-        request.setApellido("Gomez");
-        request.setDni("12345678");
-        request.setFechaNacimiento(LocalDate.now().minusYears(30));
-        request.setMail("ana@example.com");
-        request.setContrasena("clave-segura");
-        return request;
+        return new RegistrarCiudadanoRequest("12345678", "ana@example.com", "clave-segura", "clave-segura");
     }
 
     private Ciudadano ciudadanoPendiente(String codigo) {
@@ -207,12 +199,13 @@ class RegistroYConfirmacionGestorTest {
         ciudadano.setFechaNacimiento(LocalDate.now().minusYears(30));
         ciudadano.setMail("ana@example.com");
         ciudadano.setEstado(new Estado("PENDIENTE"));
-        ciudadano.setCodigoConfirmacion(com.abogacia.microservicio_ciudadanos.correo.TokenCorreo.guardar(codigo));
+        ciudadano.setCodigoConfirmacion(TokenCorreo.guardar(codigo, passwordEncoder));
         return ciudadano;
     }
 
     private ConfirmarRegistroRequest solicitudConfirmacion(String codigo) {
         ConfirmarRegistroRequest request = new ConfirmarRegistroRequest();
+        request.setMail("ana@example.com");
         request.setCodigo(codigo);
         return request;
     }

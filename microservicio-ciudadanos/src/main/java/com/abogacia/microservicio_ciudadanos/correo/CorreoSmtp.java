@@ -22,6 +22,9 @@ public class CorreoSmtp implements InterfazCorreo {
   var message=new SimpleMailMessage();message.setFrom(from);message.setTo(to);message.setSubject(subject);message.setText(text);try{sender.send(message);}catch(org.springframework.mail.MailException ex){throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE,"No se pudo enviar el correo. Intentá nuevamente más tarde.");}
  }
  @Override public void enviarMailConfirmacion(String mail,String code){send(mail,"abogacIA · Confirmación CIUDADANO","Código para confirmar tu cuenta CIUDADANO: "+code+". No lo compartas.");}
+ @Override public void enviarAvisoCambio(String mail) {
+  send(mail, "abogacIA · Cambio de correo", "El correo electrónico de tu cuenta de abogacIA se actualizó y verificó. Si no solicitaste este cambio, contactá a soporte.");
+ }
  @Override public boolean recuperacionDisponible(){return enabled;}
 
  private String enlace(String token){

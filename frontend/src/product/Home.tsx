@@ -34,12 +34,17 @@ function Reveal({ children, className = "" }: { children: React.ReactNode; class
 
 const smooth = () => (window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth") as ScrollBehavior
 
-export function HomePage({ navigate, user }: { navigate: (p: Page) => void; user: SessionUser | null }) {
+export function HomePage({ navigate, goCatalog, user }: { navigate: (p: Page) => void; goCatalog: () => void; user: SessionUser | null }) {
   const store = useProduct()
   const { lawyers, setChatOpen, setProfile, setContact, catalogLoading, catalogError, reloadCatalog } = store
   const [sort, setSort] = useState("name")
   const [searchQuery, setSearchQuery] = useState("")
   const [activeFilter, setActiveFilter] = useState<string | null>(null)
+  const [provincia, setProvincia] = useState("")
+  const [localidad, setLocalidad] = useState("")
+  const provincias = [...new Set(lawyers.map(l => l.perfil.provincia).filter(Boolean))].sort()
+  const localidades = [...new Set(lawyers.filter(l => l.perfil.provincia === provincia)
+    .map(l => l.perfil.localidad || l.perfil.ubicacion).filter(Boolean))].sort()
   const areas = Array.from(new Set(lawyers.flatMap((l) => l.specialties))).sort()
   const q = searchQuery.trim().toLowerCase()
   const filteredLawyers = lawyers
@@ -47,8 +52,11 @@ export function HomePage({ navigate, user }: { navigate: (p: Page) => void; user
       (l) =>
         (!q ||
           l.name.toLowerCase().includes(q) ||
+          l.location.toLowerCase().includes(q) ||
           l.specialties.some((a) => `${a} ${uiText(a)}`.toLowerCase().includes(q))) &&
-        (!activeFilter || l.specialties.includes(activeFilter)),
+        (!activeFilter || l.specialties.includes(activeFilter)) &&
+        (!provincia || l.perfil.provincia === provincia) &&
+        (!localidad || (l.perfil.localidad || l.perfil.ubicacion) === localidad),
     )
     .sort((a, b) =>
       sort === "price"
@@ -62,7 +70,6 @@ export function HomePage({ navigate, user }: { navigate: (p: Page) => void; user
     .sort((a, b) => Number(b.verified) - Number(a.verified) || (b.years ?? -1) - (a.years ?? -1))
     .slice(0, 4)
   const suspended = !!(store.profile || store.contact || store.chatOpen || store.information)
-  const goCatalog = () => document.getElementById("catalog")?.scrollIntoView({ behavior: smooth() })
   const consult = (l: Lawyer) => setContact(l)
 
   return (
@@ -153,7 +160,7 @@ export function HomePage({ navigate, user }: { navigate: (p: Page) => void; user
               <div>
                 <p className="eyebrow">{t("home.theFirstStepIsFindingWhoToConsult")}</p>
                 <h2 id="catalog-title">{t("home.findTheRightProfessional")}</h2>
-                <p>Explorá abogados de Córdoba por especialidad, experiencia y honorarios publicados.</p>
+                <p>Explorá abogados por localidad, especialidad, experiencia y honorarios publicados.</p>
               </div>
               <span className="section-number" aria-hidden="true">
                 {t("home.01Professionals")}
@@ -186,6 +193,21 @@ export function HomePage({ navigate, user }: { navigate: (p: Page) => void; user
               <option value="price">{t("home.lowestFee")}</option>
             </Select>
           </form>
+          {provincias.length > 0 && (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Select label={t("lawyers.province")} value={provincia} onChange={event => {
+                setProvincia(event.target.value)
+                setLocalidad("")
+              }}>
+                <option value="">{t("dashboard.all")}</option>
+                {provincias.map(nombre => <option key={nombre}>{nombre}</option>)}
+              </Select>
+              <Select label={t("lawyers.locality")} value={localidad} disabled={!provincia} onChange={event => setLocalidad(event.target.value)}>
+                <option value="">{t("dashboard.all")}</option>
+                {localidades.map(nombre => <option key={nombre}>{nombre}</option>)}
+              </Select>
+            </div>
+          )}
           {areas.length > 0 && (
             <div className="catalog-filter-list" role="group" aria-label={t("home.filterBySpecialty")}>
               <Button variant="ghost" className={!activeFilter ? "filter-active" : ""} aria-pressed={!activeFilter} onClick={() => setActiveFilter(null)}>
@@ -211,10 +233,7 @@ export function HomePage({ navigate, user }: { navigate: (p: Page) => void; user
               <strong>{t("home.results", { count: filteredLawyers.length })}</strong>{" "}
               {activeFilter ? t("home.filterArea", { area: uiText(activeFilter || "") }) : t("home.readyToSupportYou")}
             </p>
-            <p>
-              <Icon name="location" />
-              Córdoba
-            </p>
+            {provincia && <p><Icon name="location" /> {localidad || provincia}</p>}
           </div>
           {catalogLoading ? (
             <p className="loading-line" role="status">
@@ -229,7 +248,7 @@ export function HomePage({ navigate, user }: { navigate: (p: Page) => void; user
             </div>
           ) : (
             <LawyerCarousel
-              key={`${searchQuery}-${activeFilter}-${sort}`}
+              key={`${searchQuery}-${activeFilter}-${sort}-${provincia}-${localidad}`}
               label={t("home.lawyerCatalogue")}
               lawyers={filteredLawyers}
               onView={setProfile}

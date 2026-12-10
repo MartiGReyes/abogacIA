@@ -1,4 +1,5 @@
 import { fetchAutenticado } from './authService.js';
+import { dateKeyInZone } from '../i18n/dateTime.js';
 const BASE = (import.meta.env?.VITE_ABOGADOS_URL ?? 'http://localhost:8082').replace(/\/+$/, '');
 export async function consultarDashboard(recurso, filtros = {}, signal) {
     if (!/^(resumen|solicitudes|asesoramientos(?:\/\d+(?:\/pagos)?)?|por-area|por-periodo|valoraciones|ingresos\/(mensuales|por-asesoramiento))$/.test(recurso)) throw new Error('Consulta inválida.');
@@ -8,13 +9,15 @@ export async function consultarDashboard(recurso, filtros = {}, signal) {
     return response.json();
 }
 export function periodoDashboard(periodo, ahora = new Date()) {
-    const hoy = new Date(ahora.toLocaleString('en-US', { timeZone: 'America/Argentina/Buenos_Aires' }));
-    const desde = new Date(hoy);
-    if (periodo === '30') desde.setDate(desde.getDate() - 29);
+    const hasta = dateKeyInZone(ahora, 'America/Argentina/Buenos_Aires');
+    const desde = new Date(`${hasta}T00:00:00Z`);
+    if (periodo === '30') desde.setUTCDate(desde.getUTCDate() - 29);
     else {
-        const dia = desde.getDate(); desde.setDate(1); desde.setMonth(desde.getMonth() - Number(periodo));
-        const ultimo = new Date(desde.getFullYear(), desde.getMonth() + 1, 0).getDate(); desde.setDate(Math.min(dia, ultimo));
+        const dia = desde.getUTCDate();
+        desde.setUTCDate(1);
+        desde.setUTCMonth(desde.getUTCMonth() - Number(periodo));
+        const ultimo = new Date(Date.UTC(desde.getUTCFullYear(), desde.getUTCMonth() + 1, 0)).getUTCDate();
+        desde.setUTCDate(Math.min(dia, ultimo));
     }
-    const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    return { desde: iso(desde), hasta: iso(hoy) };
+    return { desde: desde.toISOString().slice(0, 10), hasta };
 }

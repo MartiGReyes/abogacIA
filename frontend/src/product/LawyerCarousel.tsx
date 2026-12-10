@@ -8,13 +8,19 @@ import type { Lawyer } from "./model"
 export function LawyerBadge({ lawyer }: { lawyer: Lawyer }) {
   if (lawyer.test)
     return <Badge state="Pendiente">Cuenta de prueba — matrícula no verificada</Badge>
-  return lawyer.verified ? (
+  const matricula = lawyer.verified ? (
     <Badge state="Verificada">
       <Icon name="shield" /> Matrícula verificada
     </Badge>
   ) : (
     <Badge state="Pendiente">Matrícula sin verificar</Badge>
   )
+  return <>
+    {matricula}
+    {lawyer.perfil.primeraConsultaGratis && <span className="inline-flex items-center gap-1 rounded-full bg-[#14532d] px-3 py-1 text-xs font-bold text-white">
+      <Icon name="check" className="h-4 w-4" /> {t("lawyers.freeFirstConsultation")}
+    </span>}
+  </>
 }
 
 function LawyerCard({
@@ -63,10 +69,10 @@ function LawyerCard({
         <LawyerBadge lawyer={lawyer} />
       </div>
       <div className="professional-card-bottom">
-        <div className="professional-fee">
+        {lawyer.perfil.mostrarHonorarios !== false && <div className="professional-fee">
           <span>Honorarios publicados</span>
           <strong>{lawyer.fee != null ? formatMoney(lawyer.fee) : "A convenir"}</strong>
-        </div>
+        </div>}
         <div className="professional-card-actions">
           <Button onClick={onView}>
             {t("lawyers.viewProfile")} <Icon name="arrow" />

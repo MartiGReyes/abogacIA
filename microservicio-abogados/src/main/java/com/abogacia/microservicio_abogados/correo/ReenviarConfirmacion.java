@@ -10,7 +10,7 @@ public class ReenviarConfirmacion {
 
   if(a.esSolicitud())return;
   if(a.getConfirmacionVence()!=null&&a.getConfirmacionVence().isAfter(java.time.Instant.now().plusSeconds(1740)))return;
-  String code="%06d".formatted(new java.security.SecureRandom().nextInt(1000000));
+  String code=TokenCorreo.nuevo();
   a.setCodigoConfirmacion(passwords.encode(code));a.setConfirmacionVence(java.time.Instant.now().plusSeconds(1800));a.setIntentosConfirmacion(0);
   repository.saveAndFlush(a);correo.enviarMailConfirmacion(a.getMail(),code);
  }

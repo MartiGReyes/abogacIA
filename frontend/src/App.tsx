@@ -1,7 +1,6 @@
 import ConfirmarCorreo from './pages/ConfirmarCorreo'
-import { Valoraciones } from "./product/Solicitudes"
 import { useEffect, type ReactNode } from "react"
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom"
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom"
 import { AuthProvider, useSesion } from "./AuthContext"
 import { cerrarSesion } from "./services/authService"
 import { RUTAS, useNavegar, type Page } from "./ui"
@@ -44,20 +43,21 @@ function Shell() {
   const store = useProduct()
   const sesion = store.sesion
   const navigate = useNavegar()
+  const navigateRoute = useNavigate()
   const location = useLocation()
   const page = paginaActual(location.pathname)
   const pageForNav: Page | undefined = page === "profile" && sesion?.rol === "ABOGADO" ? "lawyer-profile" : page
 
-  // Ir a una sección de la home desde otra pantalla (por ejemplo "Buscar abogados").
-  const { homeSection, setHomeSection } = store
+  const catalogSelected = location.pathname === "/" && location.hash === "#catalog"
+  const goCatalog = () => navigateRoute("/#catalog", { replace: catalogSelected })
   useEffect(() => {
-    if (location.pathname !== "/" || !homeSection) return
-    const id = setTimeout(() => {
-      document.getElementById(homeSection)?.scrollIntoView({ behavior: "smooth" })
-      setHomeSection("")
-    }, 80)
-    return () => clearTimeout(id)
-  }, [location.pathname, homeSection, setHomeSection])
+    if (!catalogSelected) return
+    const frame = requestAnimationFrame(() => {
+      const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"
+      document.getElementById("catalog")?.scrollIntoView({ behavior })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [catalogSelected, location.key])
 
   function handleLogout() {
     cerrarSesion()
@@ -66,11 +66,11 @@ function Shell() {
 
   return (
     <div className="min-h-screen bg-[#f7f2e7] text-[#102247]">
-      <Navigation navigate={navigate} user={store.user} onLogout={handleLogout} page={pageForNav} />
+      <Navigation navigate={navigate} goCatalog={goCatalog} catalogSelected={catalogSelected} user={store.user} onLogout={handleLogout} page={pageForNav} />
       <div id="main-content" tabIndex={-1} className="main-anchor" />
       <ProductOverlays navigate={navigate} />
       <Routes>
-        <Route path="/" element={sesion?.rol === "ABOGADO" ? <Navigate to="/panel" replace /> : <HomePage navigate={navigate} user={store.user} />} />
+        <Route path="/" element={sesion?.rol === "ABOGADO" ? <Navigate to="/panel" replace /> : <HomePage navigate={navigate} goCatalog={goCatalog} user={store.user} />} />
         <Route path="/panel" element={<Solo rol="ABOGADO"><Dashboard section="dashboard" navigate={navigate} /></Solo>} />
         <Route path="/panel/casos" element={<Solo rol="ABOGADO"><Dashboard section="cases" navigate={navigate} /></Solo>} />
         <Route path="/panel/estadisticas" element={<Solo rol="ABOGADO"><Dashboard section="statistics" navigate={navigate} /></Solo>} />
@@ -78,7 +78,7 @@ function Shell() {
         <Route path="/iniciar-sesion" element={<LoginPage navigate={navigate} />} />
         <Route path="/confirmar-correo" element={<ConfirmarCorreo />} />
         <Route path="/recuperar-acceso" element={<RecuperarAcceso />} />
-        <Route path="/registro" element={<RegisterCitizenPage navigate={navigate} />} />
+        <Route path="/registro" element={<Legacy><RegisterCitizenPage navigate={navigate} /></Legacy>} />
         {/* Didit vuelve a estas dos URLs al terminar la verificación. */}
         <Route path="/verificar-identidad-ciudadano" element={<Legacy><VerifyCitizenPage navigate={navigate} /></Legacy>} />
         <Route path="/registro-abogado" element={<Legacy><RegisterLawyerPage navigate={navigate} /></Legacy>} />
@@ -89,7 +89,7 @@ function Shell() {
             sesion?.rol === "CIUDADANO" ? (
               <ProfilePage navigate={navigate} onUpdated={store.refreshUser} />
             ) : sesion?.rol === "ABOGADO" ? (
-              <Legacy><LawyerProfilePage navigate={navigate} onUpdated={store.refreshUser} /><div className="product-page"><Valoraciones propias /></div></Legacy>
+              <Legacy><LawyerProfilePage navigate={navigate} onUpdated={store.refreshUser} /></Legacy>
             ) : (
               <Navigate to="/iniciar-sesion" replace />
             )

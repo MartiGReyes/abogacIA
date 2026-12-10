@@ -33,6 +33,8 @@ CREATE TABLE public.abogados_registrados (
     dni varchar(8) NOT NULL UNIQUE, mail varchar(255) NOT NULL UNIQUE,
     nro_celular varchar(255), nro_matricula varchar(255), colegio_profesional varchar(255),
     provincia varchar(255), anios_experiencia integer, ubicacion varchar(255),
+    localidad varchar(255), provincia_profesional varchar(100),
+    mostrar_honorarios boolean NOT NULL DEFAULT true, primera_consulta_gratis boolean NOT NULL DEFAULT false,
     descripcion_profesional varchar(2000), contrasena_hash varchar(255), codigo_confirmacion varchar(255),
     dni_verificado boolean, matricula_verificada boolean, fecha_registro date,
     id_estado bigint REFERENCES public.estado(id_estado),
@@ -40,7 +42,8 @@ CREATE TABLE public.abogados_registrados (
     direccion_profesional varchar(255), correo_confirmado boolean DEFAULT false,
     verificacion_dni varchar(255), validacion_matricula varchar(255),
     sesion_didit varchar(255), resultado_didit_id varchar(255),
-    confirmacion_vence timestamp(6) with time zone, intentos_confirmacion integer DEFAULT 0 NOT NULL
+    confirmacion_vence timestamp(6) with time zone, intentos_confirmacion integer DEFAULT 0 NOT NULL ,
+    correo_pendiente varchar(254), token_correo_pendiente varchar(255)
 );
 CREATE TABLE public.abogado_especialidades (
     id_abogado bigint NOT NULL REFERENCES public.abogados_registrados(id_abogado),

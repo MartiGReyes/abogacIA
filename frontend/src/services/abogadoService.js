@@ -36,6 +36,7 @@ async function enviar(ruta, datos) {
     return resultado;
 }
 export const confirmarAbogado = (mail, codigo) => enviar("/confirmar", { mail, codigo });
+export const reactivarAbogado = (dni, mail, contrasena) => enviar("/verificacion/reactivar", { dni, mail, contrasena });
 
 export const identidadAbogado = crearServicioIdentidad(`${BASE}/api/abogados/verificacion`, "abogados", "abogacia-registro-temporal");
 export const { accesoRegistroVigente, cerrarAccesoRegistro, avisoIdentidad,

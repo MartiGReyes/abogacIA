@@ -13,6 +13,7 @@ import org.springframework.web.context.WebApplicationContext;
 import org.springframework.http.MediaType;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -88,6 +89,39 @@ class RegistroAbogadoTest {
   login(true).andExpect(status().isOk()).andExpect(jsonPath("$.idAbogado").exists());
   evidencia("12345678","CANCELADA");login(true).andExpect(status().isUnauthorized());
  }
+ @Test void aceptaSoloLosDatosProfesionalesObligatorios() throws Exception {
+  aprobar();
+  completar("""
+   {"especialidades":["Derecho Civil"],"nroMatricula":"10-999","provincia":"Córdoba","localidad":"Río Tercero",
+    "contrasena":"clave-segura","confirmarContrasena":"clave-segura","nroCelular":"",
+    "mostrarHonorarios":false,"primeraConsultaGratis":true}
+   """).andExpect(status().isCreated()).andExpect(jsonPath("$.validacionMatricula").value("VALIDADA"));
+  var a=cuenta();
+  assertEquals("Río Tercero",a.getLocalidad());
+  assertNull(a.getHonorarios());
+  assertNull(a.getNroCelular());
+  assertFalse(a.isMostrarHonorarios());
+  assertTrue(a.isPrimeraConsultaGratis());
+ }
+ @Test void exigeFormatoDeMatriculaYUbicacion() throws Exception {
+  aprobar();
+  for(String invalida:List.of("1-12345","100-12345","10-123456","AB-12345","10-","1234567"))
+   completar(CUENTA.replace("10-999",invalida)).andExpect(status().isBadRequest());
+  completar(CUENTA.replace("Río Tercero","")).andExpect(status().isBadRequest());
+  completar(CUENTA.replace("Córdoba","")).andExpect(status().isBadRequest());
+  completar(CUENTA.replace("10-999","01-1234").replace("Córdoba","Santa Fe")).andExpect(status().isCreated());
+  assertEquals("01-1234",cuenta().getNroMatricula());
+ }
+ @Test void validaMatriculaNumericaContraElPadronSinInsertarUnGuion() throws Exception {
+  aprobar();
+  String solicitud=CUENTA.replace("10-999","12345");
+  var evidenciaAjena=evidencias.save(new PadronEvidencia("12345","99009002","PRUEBA ANA","ACTIVO","test",1,"test"));
+  completar(solicitud).andExpect(status().isBadRequest());
+  evidencias.delete(evidenciaAjena);
+  evidencias.save(new PadronEvidencia("12345","12345678","PRUEBA ANA","ACTIVO","test",1,"test"));
+  completar(solicitud).andExpect(status().isCreated()).andExpect(jsonPath("$.validacionMatricula").value("VALIDADA"));
+  assertEquals("12345",cuenta().getNroMatricula());
+ }
  @Test void solicitudPendienteSeReemplazaPeroUnaCuentaNo()throws Exception{
   String anterior=token;token=solicitud(SOLICITUD);
   mvc.perform(get("/api/abogados/verificacion/estado").header("X-Registro-Token",anterior)).andExpect(status().isUnauthorized());
@@ -135,7 +169,7 @@ class RegistroAbogadoTest {
  }
  @Test void otroColegioQuedaPendienteDeRevision()throws Exception{
   aprobar();
-  completar(CUENTA.replace("Colegio de Abogados de Río Tercero","Colegio de Abogados de Córdoba").replace("10-999","12345"))
+  completar(CUENTA.replace("Colegio de Abogados de Río Tercero","Colegio de Abogados de Córdoba").replace("10-999","10-12345"))
    .andExpect(status().isCreated()).andExpect(jsonPath("$.validacionMatricula").value("PENDIENTE_REVISION"));
  }
  @Test void diditRechazadoODniDistintoNoPermitenCrearCuenta()throws Exception{
@@ -175,19 +209,62 @@ class RegistroAbogadoTest {
  }
 
  @Autowired EstadoRepository estadosPerfil;
+ @Test void perfilGuardaPreferenciasYUbicacionSinCambiarLaMatriculaNiBorrarImporte() throws Exception {
+  aprobar();
+  completar(CUENTA).andExpect(status().isCreated());
+  codigoConocido();
+  confirmar("123456").andExpect(status().isOk());
+  var a=cuenta();
+  var auth=org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt()
+      .jwt(j -> j.subject(a.getIdAbogado().toString()).claim("rol","ABOGADO"));
+  String perfil=PERFIL.replace("nuevo@example.com","ana@example.com").replace("\"honorarios\":1500.50,","")
+      .replace("{","{\"mostrarHonorarios\":false,\"primeraConsultaGratis\":true,\"provincia\":\"Santa Fe\",\"localidad\":\"ROSARIO\",");
+  mvc.perform(put("/api/abogados/me").with(auth).contentType(MediaType.APPLICATION_JSON).content(perfil))
+      .andExpect(status().isOk()).andExpect(jsonPath("$.mostrarHonorarios").value(false))
+      .andExpect(jsonPath("$.primeraConsultaGratis").value(true)).andExpect(jsonPath("$.honorarios").value(1000))
+      .andExpect(jsonPath("$.provincia").value("Santa Fe")).andExpect(jsonPath("$.localidad").value("ROSARIO"));
+  assertEquals(a.getProvincia(), cuenta().getProvincia());
+ }
  @Test void perfilGuardaYRechazaCorreoDuplicado() throws Exception {
-  var a=cuenta();a.setContrasenaHash(passwords.encode("clave-segura"));a.setNombre("Ana");a.setApellido("Original");a.setNroMatricula("10-999");
+  var a=cuenta();a.setContrasenaHash(passwords.encode("clave-segura"));a.setNombre("Ana");a.setApellido("Original");a.setNroMatricula("10-999");a.setFechaNacimiento(java.time.LocalDate.of(1988,2,3));
   a.setEstado(estadosPerfil.findByNombreEstado("REGISTRADO").orElseThrow());abogados.save(a);
   var auth=org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt().jwt(j -> j.subject(a.getIdAbogado().toString()).claim("rol","ABOGADO"));
   mvc.perform(get("/api/abogados/me").with(auth)).andExpect(status().isOk()).andExpect(jsonPath("$.dni").value("12345678")).andExpect(jsonPath("$.contrasenaHash").doesNotExist());
   var otro=new AbogadoRegistrado();otro.setDni("87654321");otro.setMail("ocupado@example.com");abogados.save(otro);
   mvc.perform(put("/api/abogados/me").with(auth).contentType(MediaType.APPLICATION_JSON).content(PERFIL.replace("nuevo@example.com","OCUPADO@example.com"))).andExpect(status().isConflict());
-  mvc.perform(put("/api/abogados/me").with(auth).contentType(MediaType.APPLICATION_JSON).content(PERFIL)).andExpect(status().isOk()).andExpect(jsonPath("$.apellido").value("Editada")).andExpect(jsonPath("$.nroMatricula").value("10-999"));
+  mvc.perform(put("/api/abogados/me").with(auth).contentType(MediaType.APPLICATION_JSON).content(PERFIL)).andExpect(status().isBadRequest());
+  mvc.perform(put("/api/abogados/me").with(auth).contentType(MediaType.APPLICATION_JSON).content(PERFIL.replace("nuevo@example.com","ana@example.com"))).andExpect(status().isOk()).andExpect(jsonPath("$.apellido").value("Editada")).andExpect(jsonPath("$.nroMatricula").value("10-999")).andExpect(jsonPath("$.fechaNacimiento").value("1988-02-03"));
+  var guardada=abogados.findById(a.getIdAbogado()).orElseThrow();
+  assertTrue(guardada.isMostrarHonorarios());
+  assertFalse(guardada.isPrimeraConsultaGratis());
   assertFalse(abogados.findById(a.getIdAbogado()).orElseThrow().getCorreoConfirmado());
   assertEquals("Editada",abogados.findById(a.getIdAbogado()).orElseThrow().getApellido());
-  assertEquals("nuevo@example.com",abogados.findById(a.getIdAbogado()).orElseThrow().getMail());
+  assertEquals("ana@example.com",abogados.findById(a.getIdAbogado()).orElseThrow().getMail());
  }
 
+ @Test void correoAnteriorSigueVigenteHastaConfirmarCambio() throws Exception {
+  aprobar();
+  completar(CUENTA).andExpect(status().isCreated());
+  codigoConocido();
+  confirmar("123456").andExpect(status().isOk());
+  var a=cuenta();
+  long id=a.getIdAbogado();
+  var auth=org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt()
+      .jwt(j -> j.subject(Long.toString(id)).claim("rol","ABOGADO"));
+  var url="/api/abogados/me/correo";
+  var solicitud="{\"mail\":\"nuevo@example.com\",\"contrasena\":\"clave-segura\"}";
+  mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content(solicitud)).andExpect(status().isUnauthorized());
+  mvc.perform(post(url).with(auth).contentType(MediaType.APPLICATION_JSON).content(solicitud.replace("clave-segura","incorrecta"))).andExpect(status().isForbidden());
+  mvc.perform(post(url).with(auth).contentType(MediaType.APPLICATION_JSON).content(solicitud)).andExpect(status().isOk())
+      .andExpect(jsonPath("$.correoPendiente").value("nuevo@example.com"));
+  login(true).andExpect(status().isOk());
+  var pendiente=cuenta();
+  pendiente.prepararCambioCorreo("nuevo@example.com",com.abogacia.microservicio_abogados.correo.TokenCorreo.guardar("012345",passwords));
+  abogados.save(pendiente);
+  mvc.perform(post(url+"/confirmar").with(auth).contentType(MediaType.APPLICATION_JSON).content("{\"codigo\":\"012345\"}"))
+      .andExpect(status().isOk()).andExpect(jsonPath("$.mail").value("nuevo@example.com"));
+  login(true).andExpect(status().isUnauthorized());
+ }
  @Test void bajaConfirmaTitularPersisteYBloqueaAcceso() throws Exception {
   var a=cuenta();a.setContrasenaHash(passwords.encode("clave-segura"));a.setCorreoConfirmado(true);a.setVerificacionDni("APROBADA");a.setValidacionMatricula("VALIDADA");
   a.setNroMatricula("10-999");a.setColegioProfesional(com.abogacia.microservicio_abogados.padron.ValidarMatricula.COLEGIO);a.setProvincia("Cordoba");
@@ -205,6 +282,47 @@ class RegistroAbogadoTest {
   mvc.perform(put("/api/abogados/me").with(auth).contentType(MediaType.APPLICATION_JSON).content(PERFIL)).andExpect(status().isForbidden());
   mvc.perform(post("/api/abogados/me/baja").with(auth).contentType(MediaType.APPLICATION_JSON).content(solicitudBaja)).andExpect(status().isForbidden());
   mvc.perform(post("/api/interno/abogados/validar-credenciales").with(httpBasic("test-service","test-only-password")).contentType(MediaType.APPLICATION_JSON).content("{\"mail\":\"ana@example.com\",\"contrasena\":\"clave-segura\"}")).andExpect(status().isUnauthorized());
+  mvc.perform(nuevaSolicitud(SOLICITUD)).andExpect(status().isConflict())
+   .andExpect(jsonPath("$.error").value("Reactivar cuenta"));
+  mvc.perform(nuevaSolicitud(SOLICITUD.replace("ana@example.com","otra@example.com"))).andExpect(status().isConflict())
+   .andExpect(jsonPath("$.error").value("La cuenta no permite iniciar otra solicitud."));
+  reactivar("ana@example.com","otra-clave").andExpect(status().isUnauthorized());
+  reactivar("otra@example.com","clave-segura").andExpect(status().isUnauthorized());
+  assertEquals("BAJA",cuenta().getEstado().getNombreEstado());
+  reactivar(" ANA@EXAMPLE.COM ","clave-segura").andExpect(status().isOk())
+   .andExpect(jsonPath("$.estado").value("REGISTRADO")).andExpect(jsonPath("$.token").doesNotExist());
+  assertEquals(a.getIdAbogado(),cuenta().getIdAbogado());
+  assertEquals("10-999",cuenta().getNroMatricula());
+  assertNull(cuenta().getAccesoRegistroHash());
+  login(true).andExpect(status().isOk());
+  reactivar("ana@example.com","clave-segura").andExpect(status().isUnauthorized());
+ }
+ ResultActions reactivar(String mail,String password) throws Exception {
+  return mvc.perform(post("/api/abogados/verificacion/reactivar").contentType(MediaType.APPLICATION_JSON)
+   .content("{\"dni\":\"12345678\",\"mail\":\""+mail+"\",\"contrasena\":\""+password+"\"}"));
+ }
+ @Test void reactivacionRespetaSuspensionYVuelveAValidarElPadron() throws Exception {
+  aprobar();
+  completar(CUENTA).andExpect(status().isCreated());
+  var a=cuenta();
+  a.setCorreoConfirmado(true);
+  a.setEstado(estadosPerfil.findByNombreEstado("SUSPENDIDO").orElseGet(()->{
+   var suspendido=new Estado();
+   suspendido.setNombreEstado("SUSPENDIDO");
+   return estadosPerfil.save(suspendido);
+  }));
+  abogados.save(a);
+  mvc.perform(nuevaSolicitud(SOLICITUD)).andExpect(status().isConflict())
+   .andExpect(jsonPath("$.error").value("La cuenta no permite iniciar otra solicitud."));
+  reactivar("ana@example.com","clave-segura").andExpect(status().isUnauthorized());
+  a=cuenta();
+  a.setEstado(estadosPerfil.findByNombreEstado("BAJA").orElseThrow());
+  abogados.save(a);
+  evidencias.deleteAll();
+  evidencia("12345678","CANCELADA");
+  reactivar("ana@example.com","clave-segura").andExpect(status().isOk()).andExpect(jsonPath("$.estado").value("PENDIENTE"));
+  assertFalse(cuenta().getMatriculaVerificada());
+  login(true).andExpect(status().isUnauthorized());
  }
  @Test void bajaRechazaCuentaPendienteYConfirmacionAusente() throws Exception {
   var auth=org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt().jwt(j -> j.subject(cuenta().getIdAbogado().toString()).claim("rol","ABOGADO"));

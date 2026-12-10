@@ -11,7 +11,10 @@ export function InputField({
   error,
   autoComplete,
   disabled,
+  readOnly,
   hint,
+  prefix,
+  inputMode,
 }: {
   label: string
   id: string
@@ -22,28 +25,40 @@ export function InputField({
   error?: string
   autoComplete?: string
   disabled?: boolean
+  readOnly?: boolean
   hint?: ReactNode
+  prefix?: string
+  inputMode?: "numeric"
 }) {
   return (
     <div>
       <label htmlFor={id} className="block text-xs font-semibold text-[#34445f] mb-1.5">
         {label}
       </label>
-      <input
-        id={id}
-        name={id}
-        aria-invalid={!!error}
-        aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
-        type={type}
-        value={value}
-        disabled={disabled}
-        autoComplete={autoComplete}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        className={`w-full bg-[#fbf8ef] border rounded-xl px-4 py-3 text-sm text-[#102247] placeholder-[#6b7587] focus:outline-none transition-colors disabled:opacity-70 disabled:cursor-not-allowed ${
-          error ? "border-red-500/70" : "border-[#d8d2c4] focus:border-[#94651c]/70"
-        }`}
-      />
+      <div className="relative">
+        {prefix && (
+          <span id={`${id}-prefix`} className="absolute inset-y-0 left-4 flex items-center text-sm font-semibold text-[#34445f]">
+            {prefix}
+          </span>
+        )}
+        <input
+          id={id}
+          name={id}
+          aria-invalid={!!error}
+          aria-describedby={[prefix && `${id}-prefix`, error ? `${id}-error` : hint && `${id}-hint`].filter(Boolean).join(" ") || undefined}
+          type={type}
+          inputMode={inputMode}
+          value={value}
+          disabled={disabled}
+          readOnly={readOnly}
+          autoComplete={autoComplete}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+          className={`w-full bg-[#fbf8ef] border rounded-xl px-4 py-3 text-sm text-[#102247] placeholder-[#6b7587] focus:outline-none transition-colors disabled:opacity-70 disabled:cursor-not-allowed ${
+            error ? "border-red-500/70" : "border-[#d8d2c4] focus:border-[#94651c]/70"
+          } ${prefix ? "pl-12" : ""}`}
+        />
+      </div>
       {error && (
         <p id={`${id}-error`} className="mt-1 text-xs text-red-700">
           {error}

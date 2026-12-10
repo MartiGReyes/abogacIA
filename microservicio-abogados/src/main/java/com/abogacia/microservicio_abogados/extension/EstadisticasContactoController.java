@@ -36,6 +36,9 @@ public class EstadisticasContactoController {
                 return new Rango(d,h,m);
             }catch(RuntimeException e){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Seleccioná fechas válidas, con inicio anterior o igual al fin y un intervalo de hasta 10 años.");}
         }
+        boolean porMeses(){
+            return ChronoUnit.DAYS.between(desde,hasta)>62;
+        }
     }
     @PostMapping("/contactos/{id}/ingreso") @Transactional
     public ResponseEntity<?> registrar(@AuthenticationPrincipal Jwt jwt,@PathVariable long id,@RequestBody Ingreso ingreso){
@@ -68,32 +71,60 @@ public class EstadisticasContactoController {
 
     @GetMapping("/estadisticas")
     @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
-    public ResponseEntity<?> estadisticas(@AuthenticationPrincipal Jwt jwt,@RequestParam(required=false) String desde,@RequestParam(required=false) String hasta,@RequestParam(required=false) String mes){
+    public ResponseEntity<?> estadisticas(@AuthenticationPrincipal Jwt jwt,@RequestParam(required=false) String desde,@RequestParam(required=false) String hasta,@RequestParam(required=false) String mes,@RequestParam(defaultValue="true") boolean incluirConsultas,@RequestParam(defaultValue="true") boolean incluirValoraciones,@RequestParam(defaultValue="true") boolean incluirIngresosPorPeriodo){
         long abogado=ContactosController.titular(jwt,"ABOGADO");Rango r=Rango.parse(desde,hasta,mes);
-        Timestamp inicio=Timestamp.from(r.desde().atStartOfDay(ZONA).toInstant()),fin=Timestamp.from(r.hasta().plusDays(1).atStartOfDay(ZONA).toInstant());
         var estados=jdbc.queryForMap("select count(*) recibidas,count(*) filter(where estado='PENDIENTE') pendientes,count(*) filter(where estado='EN_CURSO') en_curso,count(*) filter(where estado='FINALIZADA') finalizadas from contacto_whatsapp where id_abogado=?",abogado);
         var areas=jdbc.query("select x.area,count(c.id) cantidad from (select especialidad area from abogado_especialidades where id_abogado=? union select area_juridica from contacto_whatsapp where id_abogado=?) x left join contacto_whatsapp c on c.id_abogado=? and c.area_juridica=x.area group by x.area order by cantidad desc,x.area",(rs,n)->Map.of("area",rs.getString(1),"cantidad",rs.getLong(2)),abogado,abogado,abogado);
-        var valoraciones=jdbc.queryForMap("select count(*) cantidad,round(avg(v.puntuacion),2) promedio from valoracion_contacto v join contacto_whatsapp c on c.id=v.id_contacto where c.id_abogado=?",abogado);
         var acumulado=total("",new Object[]{abogado});
-        var periodo=total(" and i.fecha_ingreso>=? and i.fecha_ingreso<=?",new Object[]{abogado,r.desde(),r.hasta()});
         var mensual=total(" and i.fecha_ingreso>=? and i.fecha_ingreso<?",new Object[]{abogado,r.mes().atDay(1),r.mes().plusMonths(1).atDay(1)});
-        boolean meses=ChronoUnit.DAYS.between(r.desde(),r.hasta())>62;
-        var consultas=serie(abogado,r,meses,false,inicio,fin);
-        var ingresos=serie(abogado,r,meses,true,inicio,fin);
         var casos=jdbc.query("select c.id,c.nombre,c.resumen,c.area_juridica,c.actualizado_en,i.importe,i.fecha_ingreso from contacto_whatsapp c left join ingreso_contacto i on i.id_contacto=c.id where c.id_abogado=? and c.estado='FINALIZADA' order by c.actualizado_en desc,c.id desc",(rs,n)->{
             Map<String,Object> m=new LinkedHashMap<>();m.put("id",rs.getLong(1));m.put("ciudadano",rs.getString(2));m.put("motivo",rs.getString(3));m.put("areaJuridica",rs.getString(4));m.put("finalizadaEn",rs.getTimestamp(5).toInstant().toString());m.put("registrado",rs.getBigDecimal(6)!=null);m.put("importe",rs.getBigDecimal(6)==null?null:rs.getBigDecimal(6).toPlainString());m.put("fechaIngreso",rs.getDate(7)==null?null:rs.getDate(7).toString());return m;},abogado);
-        Map<String,Object> resultado=new LinkedHashMap<>();resultado.put("indicadores",estados);resultado.put("areas",areas);resultado.put("valoraciones",valoraciones);resultado.put("acumulado",acumulado);resultado.put("mensual",mensual);resultado.put("periodo",periodo);resultado.put("consultas",consultas);resultado.put("ingresos",ingresos);resultado.put("asesoramientos",casos);resultado.put("desde",r.desde().toString());resultado.put("hasta",r.hasta().toString());resultado.put("mes",r.mes().toString());resultado.put("granularidad",meses?"mensual":"diaria");resultado.put("moneda","ARS");resultado.put("consultadoEn",Instant.now().toString());
+        Map<String,Object> resultado=new LinkedHashMap<>();resultado.put("indicadores",estados);resultado.put("areas",areas);resultado.put("acumulado",acumulado);resultado.put("mensual",mensual);resultado.put("asesoramientos",casos);resultado.put("desde",r.desde().toString());resultado.put("hasta",r.hasta().toString());resultado.put("mes",r.mes().toString());resultado.put("granularidad",r.porMeses()?"mensual":"diaria");resultado.put("moneda","ARS");resultado.put("consultadoEn",Instant.now().toString());
+        if(incluirIngresosPorPeriodo){
+            resultado.put("periodo",total(" and i.fecha_ingreso>=? and i.fecha_ingreso<=?",new Object[]{abogado,r.desde(),r.hasta()}));
+            resultado.put("ingresos",serie(abogado,r,true));
+        }
+        if(incluirConsultas)resultado.put("consultas",serie(abogado,r,false));
+        if(incluirValoraciones)resultado.put("valoraciones",jdbc.queryForMap("select count(*) cantidad,round(avg(v.puntuacion),2) promedio from valoracion_contacto v join contacto_whatsapp c on c.id=v.id_contacto where c.id_abogado=?",abogado));
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(resultado);
+    }
+
+    @GetMapping("/estadisticas/consultas")
+    @Transactional(readOnly=true)
+    public ResponseEntity<?> consultasPorPeriodo(@AuthenticationPrincipal Jwt jwt,@RequestParam(required=false) String desde,@RequestParam(required=false) String hasta){
+        long abogado=ContactosController.titular(jwt,"ABOGADO");
+        return seriePorPeriodo(abogado,desde,hasta,false);
+    }
+
+    @GetMapping("/estadisticas/ingresos")
+    @Transactional(readOnly=true)
+    public ResponseEntity<?> ingresosPorPeriodo(@AuthenticationPrincipal Jwt jwt,@RequestParam(required=false) String desde,@RequestParam(required=false) String hasta){
+        long abogado=ContactosController.titular(jwt,"ABOGADO");
+        return seriePorPeriodo(abogado,desde,hasta,true);
+    }
+
+    private ResponseEntity<?> seriePorPeriodo(long abogado,String desde,String hasta,boolean ingresos){
+        if(desde==null||desde.isBlank()||hasta==null||hasta.isBlank())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Completá Fecha desde y Fecha hasta.");
+        Rango rango=Rango.parse(desde,hasta,null);
+        if(rango.hasta().isAfter(LocalDate.now(ZONA)))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Las fechas no pueden ser posteriores a hoy.");
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of(
+            "desde",rango.desde().toString(),"hasta",rango.hasta().toString(),
+            "granularidad",rango.porMeses()?"mensual":"diaria",ingresos?"ingresos":"consultas",serie(abogado,rango,ingresos)));
     }
     private Map<String,Object> total(String filtro,Object[] args){
         return jdbc.queryForObject("select count(*),sum(i.importe) from ingreso_contacto i join contacto_whatsapp c on c.id=i.id_contacto where c.id_abogado=? and c.estado='FINALIZADA'"+filtro,(r,n)->{
             Map<String,Object> m=new LinkedHashMap<>();m.put("cantidad",r.getLong(1));m.put("total",r.getBigDecimal(2)==null?null:r.getBigDecimal(2).toPlainString());return m;},args);
     }
-    private List<Map<String,Object>> serie(long abogado,Rango r,boolean meses,boolean ingresos,Timestamp inicio,Timestamp fin){
+    private List<Map<String,Object>> serie(long abogado,Rango r,boolean ingresos){
+        boolean meses=r.porMeses();
         String formato=meses?"YYYY-MM":"YYYY-MM-DD";
         String sql=ingresos?"select to_char(i.fecha_ingreso,'"+formato+"') periodo,sum(i.importe) valor,count(*) cantidad from ingreso_contacto i join contacto_whatsapp c on c.id=i.id_contacto where c.id_abogado=? and c.estado='FINALIZADA' and i.fecha_ingreso>=? and i.fecha_ingreso<=? group by 1":
             "select to_char(c.creado_en at time zone 'America/Argentina/Buenos_Aires','"+formato+"') periodo,count(*) valor,count(*) cantidad from contacto_whatsapp c where c.id_abogado=? and c.creado_en>=? and c.creado_en<? group by 1";
-        Object[] args=ingresos?new Object[]{abogado,r.desde(),r.hasta()}:new Object[]{abogado,inicio,fin};
+        Object[] args=ingresos?new Object[]{abogado,r.desde(),r.hasta()}:new Object[]{abogado,
+            Timestamp.from(r.desde().atStartOfDay(ZONA).toInstant()),
+            Timestamp.from(r.hasta().plusDays(1).atStartOfDay(ZONA).toInstant())};
         Map<String,Map<String,Object>> encontrados=new HashMap<>();
         jdbc.query(sql,rs->{Map<String,Object> m=new LinkedHashMap<>();m.put("periodo",rs.getString(1));m.put("valor",ingresos?rs.getBigDecimal(2).toPlainString():rs.getLong(2));m.put("cantidad",rs.getLong(3));encontrados.put(rs.getString(1),m);},args);
         List<Map<String,Object>> rows=new ArrayList<>();

@@ -46,7 +46,4 @@ public interface CiudadanoRepository extends JpaRepository<Ciudadano, Long> {
     @org.springframework.data.jpa.repository.Query("select c from Ciudadano c where c.dni = :dni")
     Optional<Ciudadano> findByDniForUpdate(@org.springframework.data.repository.query.Param("dni") String dni);
 
-    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
-    @org.springframework.data.jpa.repository.Query("select c from Ciudadano c where c.codigoConfirmacion like concat(:codigo, ':%')")
-    Optional<Ciudadano> findByCodigoConfirmacionForUpdate(@org.springframework.data.repository.query.Param("codigo") String codigo);
 }

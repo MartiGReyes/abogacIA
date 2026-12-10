@@ -54,6 +54,7 @@ public class RegistrarBajaCiudadanoGestor {
                 );
 
         ciudadano.setEstado(estadoBaja);
+        ciudadano.prepararCambioCorreo(null,null);
 
         Ciudadano actualizado =
                 ciudadanoRepository.save(ciudadano);

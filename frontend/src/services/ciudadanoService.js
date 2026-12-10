@@ -24,7 +24,8 @@ async function enviar(url, opciones, mensajePorDefecto, autenticado = false) {
 const json = (method, datos) => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(datos) });
 
 export const registrarCiudadano = ciudadano => enviar(API_URL, json("POST", ciudadano), "Error al registrar ciudadano");
-export const confirmarRegistro = codigo => enviar(`${API_URL}/confirmar`, json("POST", { codigo }), "Error al confirmar registro");
+export const reactivarCiudadano = (dni, mail, contrasena) => enviar(`${API_URL}/verificacion/reactivar`, json("POST", { dni, mail, contrasena }), "No se pudo reactivar la cuenta.");
+export const confirmarRegistro = (mail, codigo) => enviar(`${API_URL}/confirmar`, json("POST", { mail, codigo }), "Error al confirmar registro");
 export const obtenerMisDatos = () => enviar(`${API_URL}/me`, {}, "No se pudieron cargar tus datos.", true);
 export const modificarCiudadano = (dni, ciudadano) => enviar(`${API_URL}/${dni}`, json("PUT", ciudadano), "Error al modificar tus datos", true);
 export const darDeBajaCiudadano = dni => enviar(`${API_URL}/${dni}/baja`, { method: "PATCH" }, "Error al dar de baja la cuenta", true);

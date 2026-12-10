@@ -55,7 +55,7 @@ React 19 + Vite + Tailwind CSS v4 + TypeScript, con el diseño de Figma Make (na
 | Borrar también la base de datos | `docker compose down -v` |
 | Reconstruir un servicio tras cambiar código | `docker compose up -d --build abogados` |
 
-Los datos de PostgreSQL se guardan en el volumen `pgdata` y sobreviven a `docker compose down`. `init.sql` crea las bases solo la primera vez que se crea ese volumen.
+Los datos de PostgreSQL se guardan en el volumen `pgdata` y sobreviven a `docker compose down`. `init.sql` crea las bases, el esquema de cuentas y aplica la US07 al inicializar un volumen por primera vez. Sobre volúmenes existentes, aplicar el archivo `src/main/resources/db/cambio-correo-us07.sql` de cada microservicio a su base antes de actualizar ese servicio. Estos scripts conservan las filas existentes y pueden volver a ejecutarse.
 
 ## Notas
 

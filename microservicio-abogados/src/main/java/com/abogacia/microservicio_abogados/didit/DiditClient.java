@@ -8,6 +8,7 @@ import org.springframework.web.client.RestClientResponseException;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -35,6 +36,7 @@ public class DiditClient {
                 .followRedirects(HttpClient.Redirect.NEVER).connectTimeout(Duration.ofSeconds(5)).build());
         factory.setReadTimeout(Duration.ofSeconds(12));
         http=RestClient.builder().baseUrl(base).requestFactory(factory)
+                .bufferContent((uri,method)->HttpMethod.POST.equals(method))
                 .defaultHeader("Accept",MediaType.APPLICATION_JSON_VALUE)
                 .defaultHeader("x-api-key",config.key).build();
     }

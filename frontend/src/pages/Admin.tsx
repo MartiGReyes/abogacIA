@@ -5,13 +5,15 @@ import { useSesion } from '../AuthContext'
 import { adminService, puedeAdministrar } from '../services/adminService.js'
 import { AccionCuenta } from './AdminGestion'
 import { crearSelectorIdentidad } from '../services/selectorIdentidad.js'
+import { formatDateTime24 } from '../i18n/dateTime.js'
+import { intlLocale } from '../i18n/core'
 
 type Indicadores = { total: number; porEstado: { estado: string; cantidad: number }[]; consultadoEn: string }
 type Fila = { id: number; nombre: string | null; apellido: string | null; estadoCuenta: string; estadoIdentidad: string | null; estadoMatricula: string | null; matriculaVerificada: boolean | null; fechaRegistro: string | null }
 type Listado = { contenido: Fila[]; pagina: number; tamano: number; total: number; paginas: number }
 type Identidad = { id: number; estadoCuenta: string; estadoIdentidad: string; estadoSesion: string; inicio: string | null; ultimaConsulta: string | null; consentimientoFecha: string | null }
 type Recurso<T> = { cargando: boolean; datos?: T; error?: string }
-const fecha = (valor: string | null) => valor ? new Date(valor).toLocaleString('es-AR') : 'No disponible'
+const fecha = (valor: string | null) => valor ? formatDateTime24(valor, intlLocale()) : 'No disponible'
 const estado = (valor: string | null) => valor || 'SIN_RESULTADO'
 
 export function AdminProtegido({ children, soloLectura = false }: { children: ReactNode; soloLectura?: boolean }) {

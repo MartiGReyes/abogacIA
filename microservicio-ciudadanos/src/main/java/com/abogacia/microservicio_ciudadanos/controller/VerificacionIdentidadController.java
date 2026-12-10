@@ -22,6 +22,12 @@ public class VerificacionIdentidadController {
 
         @Override public String toString(){return "AccesoRequest[datos omitidos]";}
     }
+    public record ReactivarRequest(@NotBlank @Pattern(regexp = "[0-9]{7,8}") String dni,
+                                   @NotBlank @Email @Size(max=254) String mail,
+                                   @NotBlank @Size(max=72) String contrasena) {
+        public ReactivarRequest { mail = com.abogacia.microservicio_ciudadanos.correo.CorreoNormalizado.normalizar(mail); }
+        @Override public String toString(){return "ReactivarRequest[datos omitidos]";}
+    }
     public record ConsentimientoRequest(@AssertTrue boolean consentimiento,@NotBlank @Size(max=100) String avisoVersion) {}
     @GetMapping("/aviso") public DiditConfig.Aviso aviso(){return gestor.aviso();}
     @PostMapping("/cerrar") public Map<String,Boolean> cerrar(@RequestHeader(value="X-Registro-Token",required=false) String token){gestor.cerrar(token);return Map.of("cerrado",true);}
@@ -29,6 +35,13 @@ public class VerificacionIdentidadController {
         limitar("ip:"+request.getRemoteAddr());
         limitar("mail:"+VerificacionIdentidadGestor.hash(r.mail().trim().toLowerCase(Locale.ROOT)));
         return gestor.acceso(r.mail(),r.contrasena());
+    }
+    @PostMapping("/reactivar")
+    public VerificacionIdentidadGestor.Cuenta reactivar(@Valid @RequestBody ReactivarRequest r, HttpServletRequest request) {
+        limitar("ip:" + request.getRemoteAddr());
+        limitar("mail:" + VerificacionIdentidadGestor.hash(r.mail()));
+        limitar("reactivar-dni:" + VerificacionIdentidadGestor.hash(r.dni()));
+        return gestor.reactivar(r.dni(), r.mail(), r.contrasena());
     }
     @PostMapping("/sesion") public VerificacionIdentidadGestor.Estado sesion(
             @RequestHeader(value="X-Registro-Token",required=false) String token,@Valid @RequestBody ConsentimientoRequest r){

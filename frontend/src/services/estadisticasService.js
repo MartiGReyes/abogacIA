@@ -6,6 +6,8 @@ async function api(path,options={}){
   if(!response.ok)throw new Error(data?.error||'No se pudo recuperar o guardar la información. Podés reintentar.');
   return data;
 }
-export const consultarEstadisticas=(desde,hasta,mes,signal)=>api('/estadisticas?'+new URLSearchParams({desde,hasta,mes}),{signal});
+export const consultarEstadisticas=(desde,hasta,mes,signal)=>api('/estadisticas?'+new URLSearchParams({desde,hasta,mes,incluirConsultas:'false',incluirValoraciones:'false',incluirIngresosPorPeriodo:'false'}),{signal});
+export const consultarConsultasPorPeriodo=(desde,hasta,signal)=>api('/estadisticas/consultas?'+new URLSearchParams({desde,hasta}),{signal});
+export const consultarIngresosPorPeriodo=(desde,hasta,signal)=>api('/estadisticas/ingresos?'+new URLSearchParams({desde,hasta}),{signal});
 export const consultarIngreso=id=>api(`/contactos/${id}/ingreso`);
 export const guardarIngreso=(id,importe,fechaIngreso,editar)=>api(`/contactos/${id}/ingreso`,{method:editar?'PUT':'POST',body:JSON.stringify({importe,fechaIngreso})});

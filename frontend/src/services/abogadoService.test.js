@@ -1,7 +1,7 @@
 import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { darDeBajaAbogado, confirmarAbogado, iniciarSolicitudAbogado, crearCuentaAbogado, accesoRegistroVigente } from "./abogadoService.js";
+import { darDeBajaAbogado, confirmarAbogado, iniciarSolicitudAbogado, reactivarAbogado, crearCuentaAbogado, accesoRegistroVigente } from "./abogadoService.js";
 
 beforeEach(() => {
     const stored = new Map();
@@ -32,6 +32,19 @@ test("crear la cuenta usa el acceso temporal y no envía datos personales", asyn
         return Response.json({ estado: "PENDIENTE", verificacionDni: "APROBADA" }, { status: 201 });
     };
     assert.equal((await crearCuentaAbogado({ especialidades: ["Derecho Civil"] })).verificacionDni, "APROBADA");
+});
+test("la reactivación usa DNI, correo y contraseña anterior, sin abrir una sesión", async () => {
+    globalThis.fetch = async () => Response.json({ error: "Reactivar cuenta" }, { status: 409 });
+    await assert.rejects(iniciarSolicitudAbogado("12345678", "ana@example.com", "351"), /Reactivar cuenta/);
+    globalThis.fetch = async (url, options) => {
+        assert.equal(url, "http://localhost:8082/api/abogados/verificacion/reactivar");
+        assert.equal(options.method, "POST");
+        assert.deepEqual(JSON.parse(options.body), { dni: "12345678", mail: "ana@example.com", contrasena: "clave-anterior" });
+        return Response.json({ estado: "REGISTRADO", correoConfirmado: true });
+    };
+    assert.equal((await reactivarAbogado("12345678", "ana@example.com", "clave-anterior")).estado, "REGISTRADO");
+    assert.equal(accesoRegistroVigente(), null);
+    assert.equal(sessionStorage.getItem("abogacia.sesion"), null);
 });
 test("confirmación identifica correo y código y propaga errores claros", async () => {
     globalThis.fetch = async (url, opciones) => {

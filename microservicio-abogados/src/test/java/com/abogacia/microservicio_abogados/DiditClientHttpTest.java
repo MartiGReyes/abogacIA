@@ -27,7 +27,7 @@ class DiditClientHttpTest {
     private String response;
     private final AtomicInteger pedidos=new AtomicInteger();
     private int fallasIniciales=0;
-    private record Request(String method,String path,String key,String contentType,String accept,String body) {}
+    private record Request(String method,String path,String key,String contentType,String accept,String contentLength,String body) {}
 
     @BeforeEach void start() throws Exception {
         response="{\"session_id\":\""+session+"\",\"workflow_id\":\""+workflow
@@ -38,6 +38,7 @@ class DiditClientHttpTest {
                     exchange.getRequestHeaders().getFirst("x-api-key"),
                     exchange.getRequestHeaders().getFirst("Content-Type"),
                     exchange.getRequestHeaders().getFirst("Accept"),
+                    exchange.getRequestHeaders().getFirst("Content-Length"),
                     new String(exchange.getRequestBody().readAllBytes(),StandardCharsets.UTF_8)));
             byte[] bytes=response.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type","application/json");
@@ -57,6 +58,7 @@ class DiditClientHttpTest {
         assertEquals("POST",request.method());assertEquals("/v3/session/",request.path());
         assertEquals(key,request.key());assertEquals("application/json",request.contentType());
         assertEquals("application/json",request.accept());
+        assertEquals(Integer.toString(request.body().getBytes(StandardCharsets.UTF_8).length),request.contentLength());
         var body=JsonMapper.builder().build().readTree(request.body());
         assertEquals(5,body.size());
         assertEquals(workflow,body.get("workflow_id").asText());

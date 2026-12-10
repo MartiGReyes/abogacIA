@@ -1,4 +1,6 @@
-import { cerrarSesionDeCuenta } from '../services/authService.js'
+import { ConfirmarCambiosPerfil, VerificarCorreoPerfil, correoDistinto, datosPerfilDistintos, useCorreoPerfil } from "../product/ProfileChanges"
+import { Notice } from "../ui"
+import { PhoneInput } from "../product/PhoneInput"
 import { useEffect, useState } from "react"
 import { t } from "../i18n/core"
 import { darDeBajaCiudadano, modificarCiudadano, obtenerMisDatos } from "../services/ciudadanoService"
@@ -31,6 +33,9 @@ export default function ProfilePage({ navigate, onUpdated }: { navigate: (p: Pag
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState("")
   const [saving, setSaving] = useState(false)
+  const cambio = useCorreoPerfil("ciudadanos")
+  const [confirmando, setConfirmando] = useState(false)
+  const [correoVerificado, setCorreoVerificado] = useState(false)
   const [showDeleteModal, setShowDeleteModal] = useState(false)
   const [deleteConfirm, setDeleteConfirm] = useState("")
 
@@ -45,30 +50,39 @@ export default function ProfilePage({ navigate, onUpdated }: { navigate: (p: Pag
 
   const set = (k: keyof Ciudadano, v: string) => setForm((f) => f && { ...f, [k]: v })
 
-  async function handleSave() {
-    if (!form || !user) return
+  function handleSave() {
+    if (!form || !user || saving) return
     const e: Record<string, string> = {}
     if (!form.nombre.trim()) e.nombre = t("auth.required")
     if (!form.apellido.trim()) e.apellido = t("auth.required")
-    if (!/\S+@\S+\.\S+/.test(form.mail)) e.mail = t("auth.invalidEmail")
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.mail.trim()) || form.mail.trim().length > 254) e.mail = t("auth.invalidEmail")
     setErrors(e)
-    if (Object.keys(e).length) return
+    if (Object.keys(e).length || (!correoDistinto(form.mail,user.mail) && !datosPerfilDistintos(user,form))) return
+    setError("")
+    setConfirmando(true)
+  }
+
+  async function guardarConfirmado(password: string) {
+    if (!form || !user || saving) return
+    const nuevoCorreo = correoDistinto(form.mail,user.mail)
+    const otrosDatos = datosPerfilDistintos(user,form)
     setSaving(true)
     setError("")
     try {
-      const actualizado: Ciudadano = await modificarCiudadano(user.dni, {
+      if (nuevoCorreo) await cambio.iniciar(form.mail.trim(), password)
+      const actualizado: Ciudadano = otrosDatos ? await modificarCiudadano(user.dni, {
         nombre: form.nombre.trim(),
         apellido: form.apellido.trim(),
-        fechaNacimiento: form.fechaNacimiento,
         direccion: user.direccion,
-        mail: form.mail.trim(),
+        mail: user.mail,
         nroCelular: form.nroCelular?.trim() ?? "",
-      })
-      if(actualizado.correoConfirmado===false){cerrarSesionDeCuenta('CIUDADANO');window.location.assign('/confirmar-correo?cuenta=CIUDADANO');return}
+      }) : user
       setUser(actualizado)
       setForm(actualizado)
       setEditing(false)
-      setSaved(true)
+      setSaved(otrosDatos)
+      setConfirmando(false)
+      if (nuevoCorreo) cambio.setAbierto(true)
       onUpdated()
       setTimeout(() => setSaved(false), 3000)
     } catch (ex) {
@@ -119,12 +133,14 @@ export default function ProfilePage({ navigate, onUpdated }: { navigate: (p: Pag
           </div>
         </div>
 
-        {saved && (
-          <div className="mb-5">
-            <Alert kind="ok">{t("auth.detailsUpdatedSuccessfully")}</Alert>
-          </div>
-        )}
-        {error && (
+        {saved && <div className="mb-5"><Notice kind="ok" title={t("profile.saved")} /></div>}
+        {correoVerificado && <div className="mb-5"><Notice kind="ok" title={t("profile.emailVerified")} /></div>}
+        <div className={cambio.pendiente || cambio.errorCarga ? "mb-5" : undefined}>
+          <VerificarCorreoPerfil<Ciudadano> cambio={cambio} onConfirm={perfil => {
+            setUser(perfil); setForm(perfil); setCorreoVerificado(true); onUpdated()
+          }} />
+        </div>
+        {error && !confirmando && (
           <div className="mb-5">
             <Alert>{error}</Alert>
           </div>
@@ -187,10 +203,14 @@ export default function ProfilePage({ navigate, onUpdated }: { navigate: (p: Pag
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <InputField label="DNI" id="pf-dni" value={user.dni} onChange={() => {}} disabled hint="El DNI no puede modificarse: fue validado con Didit." />
-                {field("fechaNacimiento", t("auth.dateOfBirth"), "date")}
+                <InputField label={t("auth.dateOfBirth")} id="pf-fechaNacimiento" value={fechaAr(user.fechaNacimiento)} onChange={() => {}} readOnly hint={t("profile.verifiedBirthDate")} />
               </div>
               {field("mail", "Email", "email")}
-              {field("nroCelular", t("auth.phone"), "tel")}
+              <div>
+                <label htmlFor="pf-nroCelular" className="block text-xs font-semibold text-[#34445f] mb-1.5">{t("auth.phone")}</label>
+                <PhoneInput id="pf-nroCelular" value={form.nroCelular ?? ""} onChange={v => set("nroCelular", v)}
+                  className="w-full bg-[#fbf8ef] border border-[#d8d2c4] rounded-xl px-4 py-3 text-sm text-[#102247] focus:outline-none focus:border-[#94651c]/70" />
+              </div>
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -220,6 +240,8 @@ export default function ProfilePage({ navigate, onUpdated }: { navigate: (p: Pag
         </div>
       </div>
 
+      {confirmando && <ConfirmarCambiosPerfil cambioCorreo={correoDistinto(form.mail,user.mail)} saving={saving}
+        error={error} onClose={() => { setConfirmando(false); setError("") }} onConfirm={guardarConfirmado} />}
       {showDeleteModal && (
         <Modal
           title={t("auth.confirmAccountDeletion")}

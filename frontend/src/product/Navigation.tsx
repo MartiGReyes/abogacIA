@@ -7,15 +7,19 @@ import type { Page, SessionUser } from "./model"
 import logoImg from "../imports/logonuevoabogacia.png"
 import { LanguageSelector } from "./LanguageSelector"
 
-type Link = { label: string; page?: Page; action: () => void }
+type Link = { label: string; page?: Page; catalog?: boolean; action: () => void }
 
 export function Navigation({
   navigate,
+  goCatalog,
+  catalogSelected,
   user,
   onLogout,
   page,
 }: {
   navigate: (p: Page) => void
+  goCatalog: () => void
+  catalogSelected: boolean
   user: SessionUser | null
   onLogout: () => void
   page?: Page
@@ -24,6 +28,7 @@ export function Navigation({
   const [open, setOpen] = useState(false)
   const [account, setAccount] = useState(false)
   const [help, setHelp] = useState(false)
+  const [registration, setRegistration] = useState(false)
   const [scrolled, setScrolled] = useState(window.scrollY > 12)
   const menuRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -48,10 +53,12 @@ export function Navigation({
     navigate(p)
     setOpen(false)
     setAccount(false)
+    setRegistration(false)
   }
   const catalog = () => {
-    store.setHomeSection("catalog")
-    go("home")
+    goCatalog()
+    setOpen(false)
+    setAccount(false)
   }
   const lexi = () => {
     setOpen(false)
@@ -72,7 +79,7 @@ export function Navigation({
           ]
         : [
             { label: "navigation.home", page: "home", action: () => go("home") },
-            { label: user ? "navigation.findLawyers" : "navigation.lawyers", action: catalog },
+            { label: user ? "navigation.findLawyers" : "navigation.lawyers", catalog: true, action: catalog },
             { label: user ? "home.consultLexi" : "navigation.legalGuidance", action: lexi },
             ...(user
               ? [
@@ -89,6 +96,10 @@ export function Navigation({
                   },
                 ]),
           ]
+  const catalogActive = catalogSelected && (!user || user.role === "citizen")
+  const current = (link: Link) => link.catalog
+    ? (catalogActive ? "location" : undefined)
+    : (link.page && page === link.page && !(page === "home" && catalogActive) ? "page" : undefined)
   const roleLabel = user?.role === "lawyer" ? t("navigation.lawyer") : user?.role === "admin" ? "Administrador" : t("auth.citizen")
   return (
     <>
@@ -108,8 +119,8 @@ export function Navigation({
               <Button
                 key={link.label}
                 variant="ghost"
-                className={link.page && page === link.page ? "nav-active" : ""}
-                aria-current={link.page && page === link.page ? "page" : undefined}
+                className={current(link) ? "nav-active" : ""}
+                aria-current={current(link)}
                 onClick={link.action}
               >
                 {uiText(link.label)}
@@ -177,7 +188,7 @@ export function Navigation({
                 <Button variant="ghost" onClick={() => go("login")}>
                   {t("auth.login")}
                 </Button>
-                <Button variant="secondary" onClick={() => go("register-citizen")}>
+                <Button variant="secondary" onClick={() => setRegistration(true)}>
                   {t("auth.register")}
                 </Button>
               </div>
@@ -196,7 +207,7 @@ export function Navigation({
         {open && (
           <div className="mobile-nav">
             {links.map((link) => (
-              <Button key={link.label} variant="ghost" onClick={link.action}>
+              <Button key={link.label} variant="ghost" className={current(link) ? "nav-active" : ""} aria-current={current(link)} onClick={link.action}>
                 {uiText(link.label)}
               </Button>
             ))}
@@ -205,7 +216,7 @@ export function Navigation({
                 <Button variant="ghost" onClick={() => go("login")}>
                   {t("auth.login")}
                 </Button>
-                <Button variant="secondary" onClick={() => go("register-citizen")}>
+                <Button variant="secondary" onClick={() => setRegistration(true)}>
                   {t("auth.register")}
                 </Button>
               </>
@@ -230,6 +241,18 @@ export function Navigation({
           </div>
         )}
       </nav>
+      {registration && (
+        <Modal title={t("auth.register")} onClose={() => setRegistration(false)}>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Button variant="secondary" onClick={() => go("register-citizen")}>
+              {t("home.iMACitizen")}
+            </Button>
+            <Button onClick={() => go("register-lawyer")}>
+              {t("home.registerAsAProfessional")}
+            </Button>
+          </div>
+        </Modal>
+      )}
       {help && (
         <Modal title={t("navigation.howAbogaciaWorks")} onClose={() => setHelp(false)}>
           <ol className="how-it-works">
