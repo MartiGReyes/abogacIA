@@ -202,7 +202,7 @@ function ContactForm({ lawyer, seed, lexi, navigate }: { lawyer: Lawyer; seed: s
   const [borrador, setDatos] = useState({
     nombre: null as string | null,
     telefono: null as string | null,
-    resumen: resumenLexi ? combinarResumenLexi(resumenLexi) : seed.slice(0, 800),
+    resumen: resumenLexi ? combinarResumenLexi(resumenLexi) : seed.slice(0, 2000),
     areaJuridica: lawyer.specialties.length > 1 ? "" : lawyer.specialties[0] || "Consulta general",
   })
   const datos = {
@@ -328,10 +328,10 @@ function ContactForm({ lawyer, seed, lexi, navigate }: { lawyer: Lawyer; seed: s
           label="Resumen de tu consulta"
           multiline
           required
-          maxLength={800}
+          maxLength={2000}
           value={datos.resumen}
           onChange={(e) => editar("resumen", e.target.value)}
-          help={`${datos.resumen.length}/800 · No incluyas DNI, matrícula ni datos sensibles innecesarios.`}
+          help={`${datos.resumen.length}/2000 · No incluyas DNI, matrícula ni datos sensibles innecesarios.`}
         />}
         <section aria-label="Vista previa del mensaje">
           <Heading level={3}>Vista previa del mensaje</Heading>
@@ -431,6 +431,22 @@ function LexiRecommendations({ id, data }: { id: string; data: Recomendacion }) 
   )
 }
 
+// Burbuja de espera: puntos animados y un texto que avanza con el tiempo, porque Lexi puede tardar 20-40 s.
+function LexiTyping() {
+  const [fase, setFase] = useState(0)
+  useEffect(() => {
+    const timers = [setTimeout(() => setFase(1), 5000), setTimeout(() => setFase(2), 14000)]
+    return () => timers.forEach(clearTimeout)
+  }, [])
+  const textos = [t("public.lexiIsReadingYourQuestion"), t("public.lexiIsSearchingTheLaw"), t("public.lexiIsPreparingSomeGuidance")]
+  return (
+    <div role="status" className="chat-message typing-indicator">
+      <span className="typing-dots" aria-hidden="true"><span /><span /><span /></span>
+      <span key={fase} className="typing-text">{textos[fase]}</span>
+    </div>
+  )
+}
+
 export function LexiPanel() {
   const store = useProduct()
   const conversation = store.conversation
@@ -491,11 +507,7 @@ export function LexiPanel() {
             )}
           </div>
         )}
-        {typing && (
-          <p role="status" className="typing-indicator">
-            {t("public.lexiIsPreparingSomeGuidance")}
-          </p>
-        )}
+        {typing && <LexiTyping />}
       </div>
       {msgs.length === 1 && !typing && (
         <div className="lexi-suggestions">

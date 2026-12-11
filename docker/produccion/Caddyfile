@@ -1,0 +1,8 @@
+# Caddy obtiene y renueva el certificado HTTPS para el dominio de ORIGEN_PUBLICO.
+{$ORIGEN_PUBLICO} {
+    encode gzip
+    # Panel de administración (contenedor propio).
+    @admin path /admin /admin/* /admin-assets/*
+    reverse_proxy @admin frontend-admin:80
+    reverse_proxy frontend:80
+}

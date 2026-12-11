@@ -22,7 +22,7 @@ public class DiditClient {
     // El flujo general reintenta fallas de red y errores transitorios; la prueba local usa un solo POST.
     // Crear es seguro de repetir: Didit devuelve la misma sesión para el mismo vendor_data.
     private static final int INTENTOS=3;
-    private static final long PRESUPUESTO_MS=12_000;
+    private static final long PRESUPUESTO_MS=45_000; // Didit puede demorar en crear la sesión; el gateway corta a los 70 s.
     private final RestClient http;
     private final DiditConfig config;
     @org.springframework.beans.factory.annotation.Autowired
@@ -32,9 +32,11 @@ public class DiditClient {
     // Only tests supply a local HTTP server; production host is fixed.
     public DiditClient(DiditConfig config,String base) {
         this.config=config;
-        var factory=new JdkClientHttpRequestFactory(HttpClient.newBuilder()
+        // Didit no lee cuerpos enviados en partes (chunked) y responde 400 ("workflow_id required"):
+        // se usa HTTP/1.1 y se envía el JSON completo con Content-Length (BufferingClientHttpRequestFactory).
+        var factory=new JdkClientHttpRequestFactory(HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
                 .followRedirects(HttpClient.Redirect.NEVER).connectTimeout(Duration.ofSeconds(5)).build());
-        factory.setReadTimeout(Duration.ofSeconds(12));
+        factory.setReadTimeout(Duration.ofSeconds(25));
         http=RestClient.builder().baseUrl(base).requestFactory(factory)
                 .bufferContent((uri,method)->HttpMethod.POST.equals(method))
                 .defaultHeader("Accept",MediaType.APPLICATION_JSON_VALUE)
