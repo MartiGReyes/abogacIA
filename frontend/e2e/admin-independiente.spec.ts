@@ -28,6 +28,6 @@ test('ADMIN reutiliza panel y servicios habituales; cerrar sesión revoca acceso
 })
 test('principal entrega enlace separado sin transferir token ni consultas', async ({page}) => {
   await page.goto('http://127.0.0.1:5204/admin/abogados?token=no-transferir')
-  await expect(page.getByRole('link',{name:'Abrir administración'})).toHaveAttribute('href','http://localhost:5174/admin/abogados')
+  await expect(page.getByRole('link',{name:'Abrir el panel'})).toHaveAttribute('href','http://localhost:5174/admin/abogados')
   await expect(page.getByRole('heading',{name:'Administración independiente'})).toBeVisible()
 })

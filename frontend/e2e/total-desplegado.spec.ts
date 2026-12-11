@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 test('frontend desplegado y administración están separados y accesibles',async({page},info)=>{
   await page.goto('/admin')
   await expect(page.getByRole('heading',{name:'Administración independiente'})).toBeVisible()
-  await expect(page.getByRole('link',{name:'Abrir administración'})).toHaveAttribute('href','http://localhost:5174/admin')
+  await expect(page.getByRole('link',{name:'Abrir el panel'})).toHaveAttribute('href','http://localhost:5174/admin')
   await page.goto('http://127.0.0.1:5174/admin')
   await expect(page.getByRole('heading',{name:'Acceso de administrador'})).toBeVisible()
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
