@@ -15,7 +15,9 @@ export function AccionCuenta({ tipo, cuenta, actualizado }: { tipo: Tipo; cuenta
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState('')
   const accion = cuenta.estadoCuenta === 'SUSPENDIDO' ? 'rehabilitar' : 'suspender'
-  if (!['REGISTRADO', 'PENDIENTE', 'SUSPENDIDO'].includes(cuenta.estadoCuenta)) return <span className="ui-muted text-sm">Sin acciones para este estado</span>
+  if (!['REGISTRADO', 'PENDIENTE', 'SUSPENDIDO'].includes(cuenta.estadoCuenta))
+    return <span className="admin-no-actions" title="Una cuenta dada de baja no puede suspenderse ni rehabilitarse.">
+      <Icon name="shield" />Sin acciones para este estado</span>
   async function ejecutar() {
     if (ocupado) return
     setOcupado(true); setError('')

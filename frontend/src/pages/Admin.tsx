@@ -49,10 +49,27 @@ function MenuAdmin() {
   </div>
 }
 
+/** Sesión válida pero sin rol ADMIN (por ejemplo, un ciudadano con sesión abierta en el sitio). */
+function AccesoDenegado({ rol }: { rol?: string }) {
+  const navigate = useNavigate()
+  const cuenta = rol === 'ABOGADO' ? 'abogado' : rol === 'CIUDADANO' ? 'ciudadano' : 'otra cuenta'
+  return <div className="admin-denied">
+    <section className="admin-denied-card" role="alert">
+      <span className="admin-denied-icon" aria-hidden="true"><Icon name="shield" /></span>
+      <h1>Acceso exclusivo para administradores.</h1>
+      <p>Tenés una sesión abierta como <strong>{cuenta}</strong>. Para entrar al panel, cerrá esta sesión e ingresá con la cuenta de administrador.</p>
+      <div className="admin-denied-actions">
+        <button type="button" className="btn btn-primary" onClick={() => { cerrarSesion(); navigate('/admin/iniciar-sesion', { replace: true }) }}>Cerrar sesión e ingresar como administrador</button>
+        <a className="btn btn-secondary" href={import.meta.env.VITE_PUBLIC_APP_URL || 'http://localhost:5173/'}>Volver al sitio</a>
+      </div>
+    </section>
+  </div>
+}
+
 export function AdminProtegido({ children, soloLectura = false }: { children: ReactNode; soloLectura?: boolean }) {
   const sesion = useSesion()
   if (!sesion) return <Navigate to="/admin/iniciar-sesion" replace />
-  if (!puedeAdministrar(sesion)) return <div className="pt-24 px-6" role="alert">Acceso exclusivo para administradores.</div>
+  if (!puedeAdministrar(sesion)) return <AccesoDenegado rol={(sesion as SesionAdmin)?.rol} />
   return <div className="admin-workspace">
     <header className="admin-heading"><div><p className="eyebrow">abogacIA · Gestión de la plataforma</p><Heading level={1}>Administración</Heading><p className="ui-muted">Supervisá la actividad de la plataforma, las cuentas y sus verificaciones.</p></div><MenuAdmin /></header>
     <nav aria-label="Administración" className="admin-navigation">

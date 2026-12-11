@@ -49,7 +49,13 @@ test('rutas administrativas protegen el contenido y muestran formularios y carga
         assert.ok(!render(sesion, 'identidad').includes('Buscar verificaciones'));
         assert.ok(!render(sesion, 'usuarios').includes('Buscar usuarios'));
         assert.ok(!render(sesion, 'padron').includes('Archivo del padrón'));
-        for (const vista of ['ciudadanos', 'matriculas', 'moderacion', 'perfil']) assert.ok(!render(sesion, vista).includes('Cerrar sesión'), vista);
+        for (const vista of ['ciudadanos', 'matriculas', 'moderacion', 'perfil']) assert.ok(!render(sesion, vista).includes('aria-haspopup="menu"'), vista);
+        if (sesion) {
+            const denegado = render(sesion, 'panel');
+            assert.match(denegado, /Acceso exclusivo para administradores/);
+            assert.match(denegado, /Cerrar sesión e ingresar como administrador/);
+            assert.match(denegado, sesion.rol === 'ABOGADO' ? /como <strong>abogado/ : /como <strong>ciudadano/);
+        }
     }
     const admin = { rol: 'ADMIN', expiresAt: Date.now() + 60000 };
     const panel = render(admin, 'panel');

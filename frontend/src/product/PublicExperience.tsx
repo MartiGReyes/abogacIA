@@ -9,7 +9,7 @@ import { Badge, Button, Card, Empty, Field, Heading, Icon, Modal, Select } from 
 import { LawyerBadge } from "./LawyerCarousel"
 import lexiImg from "../imports/mazcotalexi.png"
 import { casosPublicos } from "../services/casosService.js"
-import { AVISO_CONTACTO, mensajeWhatsApp, prepararContacto } from "../services/contactoService.js"
+import { mensajeWhatsApp, prepararContacto } from "../services/contactoService.js"
 import { resumirContactoLexi, combinarResumenLexi, LIMITES_RESUMEN } from "../services/resumenContacto.js"
 
 // ─── Casos ────────────────────────────────────────────────────────────────────
@@ -345,7 +345,7 @@ function ContactForm({ lawyer, seed, lexi, navigate }: { lawyer: Lawyer; seed: s
             onChange={(e) => setConsentimiento(e.target.checked ? firma : "")}
           />{" "}
           Revisé el destinatario y el mensaje. Autorizo compartir estos datos con el profesional y WhatsApp/Meta, y que abogacIA guarde una copia en Mis
-          consultas. Abrir el enlace no confirma el envío. Aviso {AVISO_CONTACTO}.
+          consultas. Abrir el enlace no confirma el envío.
         </label>
         {error && (
           <p className="ui-error" role="alert">
