@@ -10,7 +10,8 @@ export default defineConfig(({ mode }) => {
   const target = env.LEXI_N8N_URL || 'http://localhost:5678'
   const webhook = env.LEXI_N8N_PATH || '/webhook/orientacion-legal'
   return {
-  build: mode === 'admin' ? { outDir: 'dist-admin', rollupOptions: { input: 'admin.html' } } : {},
+  // El panel comparte dominio con el sitio en producción (/admin): sus archivos van en /admin-assets.
+  build: mode === 'admin' ? { outDir: 'dist-admin', assetsDir: 'admin-assets', rollupOptions: { input: 'admin.html' } } : {},
   plugins: [react(), tailwindcss(), ...(mode === 'admin' ? [{
     name: 'admin-entry',
     configureServer(server) {

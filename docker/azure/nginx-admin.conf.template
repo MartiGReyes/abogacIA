@@ -17,5 +17,5 @@ server {
     location /api/ { return 404; }
 
     location / { try_files $uri $uri/ /admin.html; }
-    location /assets/ { expires 30d; add_header Cache-Control "public, immutable"; }
+    location /admin-assets/ { expires 30d; add_header Cache-Control "public, immutable"; }
 }
