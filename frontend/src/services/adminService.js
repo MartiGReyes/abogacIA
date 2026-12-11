@@ -108,7 +108,9 @@ export function crearServicioAdmin({ solicitar = fetchAutenticado,
                 throw new Error('Seleccioná un archivo .xlsx de hasta 8 MiB.');
             if (confirmacion !== true) throw new Error('Confirmá el reemplazo del padrón.');
             const form = new FormData(); form.append('archivo', archivo); form.append('confirmacion', 'true');
-            return escribir(abogados, 'abogados/padron', form, false);
+            return escribir(abogados, 'abogados/padron', form, false, {
+                400: 'El archivo no tiene el formato del padrón de Río Tercero (hojas Hoja1 a Hoja5) o está dañado. El padrón actual no se modificó.',
+            });
         },
         indicadores(tipo, signal) {
             if (!['ciudadanos', 'abogados'].includes(tipo)) throw new Error('Tipo de cuenta inválido.');

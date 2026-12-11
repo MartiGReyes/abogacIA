@@ -113,21 +113,36 @@ export function AdminPadron() {
     catch (e) { setError(e instanceof Error ? e.message : 'No se pudo actualizar el padrón.') }
     finally { setOcupado(false) }
   }
-  return <><h2 className="text-xl font-semibold mb-3">Actualizar padrón profesional</h2>
-    <p className="mb-4">Cargá un Excel .xlsx de hasta 8 MiB con el formato del padrón de Río Tercero: Hoja1, Hoja2, Hoja3, Hoja4 y Hoja5. No se admiten otros formatos de colegios.</p>
-    <section className="card p-4 mb-5" aria-label="Estado del padrón">
-      {cargando && <p role="status">Consultando padrón…</p>}{errorConsulta && <p role="alert">{errorConsulta}</p>}
-      {!cargando && !errorConsulta && resumen && <><p>{resumen.filas} filas de evidencia actuales; {resumen.matriculasAlmacenadas} matrículas almacenadas, incluidas las retiradas.</p><p className="text-sm break-all">Versión del archivo: {resumen.versiones.join(', ') || 'Sin padrón cargado'}</p></>}
-      <button type="button" className="btn btn-secondary btn-sm mt-3" disabled={ocupado} onClick={recargar}>Consultar estado actual</button>
+  const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
+  return <>
+    <div className="admin-section-head"><div><h2>Actualizar padrón profesional</h2>
+      <p className="ui-muted">Cargá el Excel (.xlsx, hasta 8 MiB) del padrón del Colegio de Abogados de Río Tercero, con sus hojas Hoja1 a Hoja5. No se admiten formatos de otros colegios.</p></div></div>
+    <section className="card admin-padron-estado" aria-label="Estado del padrón">
+      <h3>Padrón vigente</h3>
+      {cargando && <p role="status">Consultando padrón…</p>}
+      {errorConsulta && <p role="alert" className="admin-alert admin-alert--error">{errorConsulta}</p>}
+      {!cargando && !errorConsulta && resumen && <dl className="admin-dl">
+        <div><dt>Registros de evidencia</dt><dd>{plural(resumen.filas, 'fila', 'filas')}</dd></div>
+        <div><dt>Matrículas almacenadas</dt><dd>{plural(resumen.matriculasAlmacenadas, 'matrícula', 'matrículas')} (incluidas las retiradas)</dd></div>
+        <div><dt>Versión del archivo</dt><dd className="break-all">{resumen.versiones.join(', ') || 'Sin padrón cargado'}</dd></div>
+      </dl>}
+      <button type="button" className="btn btn-secondary btn-sm" disabled={ocupado} onClick={recargar}>Consultar estado actual</button>
     </section>
-    <form className="card p-5 space-y-4" onSubmit={e => { e.preventDefault(); void actualizar() }}>
-      <label className="block">Archivo del padrón<input className="field block w-full" type="file" accept=".xlsx" required disabled={ocupado} onChange={e => { setArchivo(e.target.files?.[0] || null); setConfirmacion(false); setError(''); setResultado(null) }} /></label>
-      {archivo && <p>{archivo.name} · {(archivo.size / 1024 / 1024).toFixed(2)} MiB</p>}
-      <p>El archivo se valida antes de reemplazar las evidencias. Las matrículas ausentes quedan inactivas y se conservan las referencias de las cuentas. La actualización se utilizará en registros, nuevos inicios de sesión y recomendaciones.</p>
-      <label className="flex items-start gap-2"><input type="checkbox" checked={confirmacion} disabled={ocupado} onChange={e => setConfirmacion(e.target.checked)} required /><span>Confirmo que quiero reemplazar el padrón actual por este archivo.</span></label>
-      <button type="submit" className="btn btn-primary" disabled={ocupado || !archivo || !confirmacion}>{ocupado ? 'Validando y actualizando…' : 'Actualizar padrón'}</button>
-      {error && <p role="alert">{error}</p>}
-      {resultado && <div role="status"><p>Padrón actualizado: {resultado.filas} filas, {resultado.matriculas} matrículas en el archivo y {resultado.retiradas} matrículas anteriores ausentes.</p><p className="text-xs break-all">Versión: {resultado.versionArchivo}</p></div>}
+    <form className="card admin-padron-form" onSubmit={e => { e.preventDefault(); void actualizar() }}>
+      <h3>Cargar un nuevo padrón</h3>
+      <label className="admin-file">
+        <span className="admin-file-label">Archivo del padrón</span>
+        <span className="admin-file-box">
+          <span className="btn btn-secondary btn-sm" aria-hidden="true"><Icon name="plus" />Elegir archivo</span>
+          <span className={archivo ? 'admin-file-name' : 'ui-muted'}>{archivo ? `${archivo.name} · ${(archivo.size / 1024 / 1024).toFixed(2)} MiB` : 'Ningún archivo seleccionado'}</span>
+        </span>
+        <input className="sr-only" type="file" accept=".xlsx" required disabled={ocupado} onChange={e => { setArchivo(e.target.files?.[0] || null); setConfirmacion(false); setError(''); setResultado(null) }} />
+      </label>
+      <p className="admin-footnote">El archivo se valida completo antes de reemplazar las evidencias: si tiene errores, el padrón actual no se modifica. Las matrículas ausentes quedan inactivas y se conservan las referencias de las cuentas. El nuevo padrón se usa en registros, inicios de sesión y recomendaciones.</p>
+      <label className="admin-check"><input type="checkbox" checked={confirmacion} disabled={ocupado} onChange={e => setConfirmacion(e.target.checked)} required /><span>Confirmo que quiero reemplazar el padrón actual por este archivo.</span></label>
+      {error && <p role="alert" className="admin-alert admin-alert--error">{error}</p>}
+      {resultado && <div role="status" className="admin-alert admin-alert--success"><p>Padrón actualizado: {plural(resultado.filas, 'fila', 'filas')}, {plural(resultado.matriculas, 'matrícula', 'matrículas')} en el archivo y {plural(resultado.retiradas, 'matrícula anterior ausente', 'matrículas anteriores ausentes')}. Versión: {resultado.versionArchivo}</p></div>}
+      <div className="admin-confirm-actions"><button type="submit" className="btn btn-primary" disabled={ocupado || !archivo || !confirmacion}>{ocupado ? 'Validando y actualizando…' : 'Actualizar padrón'}</button></div>
     </form>
   </>
 }
