@@ -160,6 +160,29 @@ public class AbogadoRegistrado {
     public String getValidacionMatricula() { return validacionMatricula; }
     public void setValidacionMatricula(String value) { this.validacionMatricula = value; }
 
+    /**
+     * Revisión administrativa (3.4.2.4): resuelve solo los casos que el padrón deja en PENDIENTE_REVISION.
+     * Un resultado definitivo del padrón siempre prevalece. Ver ValidarMatricula#validar(AbogadoRegistrado).
+     */
+    @Column(name = "revision_matricula", length = 20)
+    private String revisionMatricula;
+    @Column(name = "revision_matricula_fecha")
+    private java.time.Instant revisionMatriculaFecha;
+    @Column(name = "revision_matricula_admin", length = 254)
+    private String revisionMatriculaAdmin;
+    @Column(name = "revision_matricula_motivo", length = 500)
+    private String revisionMatriculaMotivo;
+
+    public String getRevisionMatricula() { return revisionMatricula; }
+    public java.time.Instant getRevisionMatriculaFecha() { return revisionMatriculaFecha; }
+    public String getRevisionMatriculaAdmin() { return revisionMatriculaAdmin; }
+    public String getRevisionMatriculaMotivo() { return revisionMatriculaMotivo; }
+    public void registrarRevisionMatricula(String decision, java.time.Instant fecha, String admin, String motivo) {
+        this.revisionMatricula = decision; this.revisionMatriculaFecha = fecha;
+        this.revisionMatriculaAdmin = admin; this.revisionMatriculaMotivo = motivo;
+    }
+    public void limpiarRevisionMatricula() { registrarRevisionMatricula(null, null, null, null); }
+
     private String sesionDidit;
 
     public String getSesionDidit() { return sesionDidit; }

@@ -26,7 +26,7 @@ public class ValidarCredencialesAbogadoController {
   boolean coincide=passwords.matches(r.contrasena(),a==null?dummy:a.getContrasenaHash());
   if(a!=null && coincide && pruebas!=null && pruebas.cuenta(a))return Map.of("idAbogado",a.getIdAbogado());
   if(a==null || com.abogacia.microservicio_abogados.operativa.CuentaPruebaService.marcada(a) || !coincide || !a.getCorreoConfirmado() || !"APROBADA".equals(a.getVerificacionDni()) || !"VALIDADA".equals(a.getValidacionMatricula()) || a.getEstado()==null || !"REGISTRADO".equals(a.getEstado().getNombreEstado())
-    || matriculas.validar(a.getNroMatricula(),a.getDni(),a.getColegioProfesional(),a.getProvincia())!=ValidarMatricula.Resultado.VALIDADA)
+    || matriculas.validar(a)!=ValidarMatricula.Resultado.VALIDADA)
    throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Credenciales incorrectas.");
   return Map.of("idAbogado",a.getIdAbogado());
  }

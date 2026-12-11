@@ -1,4 +1,4 @@
-# Administración: US33 a US38
+# Administración: US33 a US38 y apartados 3.4.2.1 a 3.4.2.8
 
 La aplicación principal agrega `/admin/usuarios` (ciudadanos y abogados) y `/admin/padron`. El listado de abogados también permite suspender y rehabilitar. Cada operación requiere confirmación y un JWT firmado con `rol=ADMIN`; ocultar botones no sustituye la autorización del backend.
 
@@ -15,7 +15,7 @@ La rehabilitación devuelve REGISTRADO si se mantienen los requisitos; en caso c
 
 SUSPENDIDO se crea en el catálogo `estado` al realizar la primera suspensión, serializando esa creación sobre la fila REGISTRADO.
 
-**Registro de la operación:** cada suspensión o rehabilitación efectiva inserta una fila en `auditoria_cuenta` (por microservicio) con acción, estado anterior y resultante, fecha y administrador responsable (claim `correo` del JWT ADMIN, o su sujeto). Las filas solo se insertan. Repetir una suspensión ya aplicada no genera fila. Consulta: `GET /api/admin/{ciudadanos|abogados}/{id}/historial`. Migración para bases existentes: `src/main/resources/db/auditoria-cuenta-us35.sql` (ver DOCKER.md).
+**Registro de la operación:** cada suspensión o rehabilitación efectiva inserta una fila en `auditoria_cuenta` (por microservicio) con acción, estado anterior y resultante, fecha y administrador responsable (claim `correo` del JWT ADMIN, o su sujeto). Las filas solo se insertan. Repetir una suspensión ya aplicada no genera fila. Consulta: `GET /api/admin/{ciudadanos|abogados}/{id}/historial`. Migración para bases existentes: `scripts/dev/Aplicar-MigracionesAdmin.ps1` (ver DOCKER.md).
 
 ## Actualizar padrón
 
@@ -44,3 +44,15 @@ Las pruebas nuevas utilizan repositorios simulados, JWT de prueba y Excel sinté
 - **US35/US36** `/admin/usuarios`: filtro por estado (`?estado=SUSPENDIDO` lista las suspendidas). Confirmación en un diálogo modal, mensaje de resultado e historial por cuenta. `GET /api/admin/ciudadanos` admite `estado`.
 - **US37** `/admin/identidad`: `GET /api/admin/{ciudadanos|abogados}/verificaciones?q=&resultado=APROBADA|RECHAZADA|PENDIENTE`. Incluye cuentas con resultado o sesión de Didit. Sin resultado definitivo se informa como PENDIENTE. Es solo lectura y no expone URL, sesión, referencia ni documentos. *Ver detalle* reutiliza `/{id}/identidad`.
 
+## Ciudadanos, matrículas, moderación y perfil (3.4.2.2, 3.4.2.4, 3.4.2.6, 3.4.2.7)
+
+- **Ciudadanos** `/admin/ciudadanos`: listado con búsqueda y filtros por estado de cuenta e identidad (`GET /api/admin/ciudadanos?identidad=APROBADA|RECHAZADA|PENDIENTE|SIN_RESULTADO`). La ficha (`GET /api/admin/ciudadanos/{id}`) muestra estado, verificación e historial, con acciones de suspender/rehabilitar. No expone DNI, correo, teléfono, domicilio ni fecha de nacimiento.
+- **Matrículas** `/admin/matriculas`: el padrón sigue validando automáticamente. El administrador solo resuelve los casos que el validador deja en `PENDIENTE_REVISION` (registros contradictorios, incompletos o de otro colegio).
+  - `GET /api/admin/abogados/{id}/matricula`: datos de la matrícula, resultado automático, motivo de la revisión y registros del padrón. Del DNI solo informa si coincide con la cuenta.
+  - `POST /api/admin/abogados/{id}/matricula` con `{confirmacion, decision: APROBAR|RECHAZAR, motivo}`: el motivo es obligatorio para rechazar.
+  - La decisión se guarda en `abogados_registrados.revision_matricula*` y en `auditoria_cuenta` (`MATRICULA_APROBADA` / `MATRICULA_RECHAZADA`, con el motivo en `detalle`).
+  - Se aplica en login, recomendaciones, contacto y rehabilitación mediante `ValidarMatricula#validar(AbogadoRegistrado)`, siempre que el padrón siga siendo ambiguo. Un resultado definitivo del padrón prevalece, y cambiar el número de matrícula descarta la revisión.
+- **Moderación** `/admin/moderacion`: listado de valoraciones (`GET /api/admin/abogados/valoraciones?q=&estado=VISIBLE|OCULTA`), detalle y `POST …/valoraciones/{id}/ocultar` (motivo obligatorio) o `…/restaurar`. Una valoración oculta no se elimina, pero deja de mostrarse en el perfil público y no cuenta en el promedio ni en las estadísticas del abogado. Su autor la sigue viendo marcada como `moderada`.
+- **Perfil y sesión** `/admin/perfil`: menú desplegable con *Mi perfil* y *Cerrar sesión*. El correo y la contraseña del administrador se configuran en el servidor (`ADMIN_MAIL`, `ADMIN_PASSWORD_HASH`) y no se editan desde el panel.
+
+Migración de abogados: `db/admin-matricula-moderacion.sql`, después de `db/solicitudes.sql`. Para instalaciones nuevas, `db/esquema-extendido-v1.sql` crea las tablas de contactos que antes solo creaba `EsquemaExtendido` en desarrollo.

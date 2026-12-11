@@ -12,7 +12,7 @@ public class ProfesionalContactable {
         return a!=null&&!com.abogacia.microservicio_abogados.operativa.CuentaPruebaService.marcada(a)&&!a.esSolicitud()&&a.getEstado()!=null&&"REGISTRADO".equals(a.getEstado().getNombreEstado())
             &&a.getCorreoConfirmado()&&"APROBADA".equals(a.getVerificacionDni())&&"VALIDADA".equals(a.getValidacionMatricula())
             &&Boolean.TRUE.equals(a.getMatriculaVerificada())&&a.getNroMatricula()!=null&&a.getColegioProfesional()!=null&&a.getProvincia()!=null
-            &&matriculas.validar(a.getNroMatricula(),a.getDni(),a.getColegioProfesional(),a.getProvincia())==ValidarMatricula.Resultado.VALIDADA;
+            &&matriculas.validar(a)==ValidarMatricula.Resultado.VALIDADA;
     }
     public boolean disponible(AbogadoRegistrado a){
         if(!permisos.permitido(a.getIdAbogado()))return false;

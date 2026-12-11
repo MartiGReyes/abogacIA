@@ -4,7 +4,7 @@ import { intlLocale } from '../i18n/core'
 
 export type Recurso<T> = { cargando: boolean; datos?: T; error?: string }
 export type Tipo = 'ciudadanos' | 'abogados'
-export type Movimiento = { accion: 'SUSPENSION' | 'REHABILITACION'; estadoAnterior: string | null; estadoResultante: string; fecha: string; administrador: string }
+export type Movimiento = { accion: 'SUSPENSION' | 'REHABILITACION' | 'MATRICULA_APROBADA' | 'MATRICULA_RECHAZADA'; estadoAnterior: string | null; estadoResultante: string; fecha: string; administrador: string; detalle?: string | null }
 
 type Tono = 'success' | 'warning' | 'error' | 'neutral'
 const ETIQUETAS: Record<string, Record<string, [string, Tono]>> = {
@@ -19,7 +19,9 @@ const ETIQUETAS: Record<string, Record<string, [string, Tono]>> = {
   matricula: {
     VALIDADA: ['Validada', 'success'], INEXISTENTE: ['No figura en el padrón', 'error'], INACTIVA: ['Inactiva', 'error'],
     DNI_DISTINTO: ['DNI no coincide', 'error'], PENDIENTE_REVISION: ['Revisión pendiente', 'warning'],
+    RECHAZADA: ['Rechazada en revisión', 'error'],
   },
+  moderacion: { VISIBLE: ['Publicada', 'success'], OCULTA: ['Oculta', 'error'] },
   sesion: {
     SIN_SESION: ['Sin sesión', 'neutral'], CREANDO: ['Creando sesión', 'warning'], 'Not Started': ['No iniciada', 'warning'],
     'In Progress': ['En curso', 'warning'], 'In Review': ['En revisión', 'warning'], 'Awaiting User': ['Esperando al usuario', 'warning'],
@@ -30,7 +32,8 @@ const ETIQUETAS: Record<string, Record<string, [string, Tono]>> = {
 }
 export const ESTADOS_CUENTA = ['REGISTRADO', 'PENDIENTE', 'SUSPENDIDO', 'BAJA'] as const
 export const RESULTADOS_IDENTIDAD = ['APROBADA', 'RECHAZADA', 'PENDIENTE'] as const
-export const ESTADOS_MATRICULA = ['VALIDADA', 'INEXISTENTE', 'INACTIVA', 'DNI_DISTINTO', 'PENDIENTE_REVISION'] as const
+export const ESTADOS_MATRICULA = ['VALIDADA', 'INEXISTENTE', 'INACTIVA', 'DNI_DISTINTO', 'PENDIENTE_REVISION', 'RECHAZADA'] as const
+export const RESULTADOS_CIUDADANO = ['APROBADA', 'RECHAZADA', 'PENDIENTE', 'SIN_RESULTADO'] as const
 
 export function etiqueta(tipo: keyof typeof ETIQUETAS, valor: string | null | undefined): string {
   const clave = valor || (tipo === 'identidad' ? 'SIN_RESULTADO' : tipo === 'sesion' ? 'SIN_SESION' : 'SIN_ESTADO')
@@ -88,13 +91,35 @@ export function SinResultados({ children }: { children: ReactNode }) {
   return <div className="admin-empty" role="status"><p>{children}</p></div>
 }
 
+const ACCIONES: Record<string, string> = {
+  SUSPENSION: 'Suspensión', REHABILITACION: 'Rehabilitación', MATRICULA_APROBADA: 'Matrícula aprobada', MATRICULA_RECHAZADA: 'Matrícula rechazada',
+}
+
+/** Datos firmados del token del administrador (solo lectura; la autorización la decide el backend). */
+export function datosSesion(token: string | undefined) {
+  try {
+    const base = (token || '').split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+    const bytes = Uint8Array.from(atob(base.padEnd(base.length + (4 - base.length % 4) % 4, '=')), c => c.charCodeAt(0))
+    const claims = JSON.parse(new TextDecoder().decode(bytes))
+    return { correo: typeof claims.correo === 'string' ? claims.correo : null, sujeto: String(claims.sub ?? ''),
+      emitido: claims.iat ? new Date(claims.iat * 1000).toISOString() : null, vence: claims.exp ? new Date(claims.exp * 1000).toISOString() : null }
+  } catch { return { correo: null, sujeto: '', emitido: null, vence: null } }
+}
+
+export function Estrellas({ valor }: { valor: number }) {
+  return <span className="admin-stars" role="img" aria-label={`${valor} de 5 estrellas`}>
+    {[1, 2, 3, 4, 5].map(n => <span key={n} aria-hidden="true" className={n <= valor ? 'is-on' : ''}>★</span>)}
+  </span>
+}
+
 export function Historial({ recurso }: { recurso: Recurso<Movimiento[]> & { recargar: () => void } }) {
   if (recurso.cargando && !recurso.datos) return <p role="status">Cargando historial…</p>
   if (recurso.error) return <ErrorConsulta mensaje={recurso.error} reintentar={recurso.recargar} />
   if (!recurso.datos?.length) return <p className="ui-muted">Sin suspensiones ni rehabilitaciones registradas.</p>
   return <ol className="admin-timeline">{recurso.datos.map((m, i) => <li key={`${m.fecha}-${i}`}>
-    <strong>{m.accion === 'SUSPENSION' ? 'Suspensión' : 'Rehabilitación'}</strong>
+    <strong>{ACCIONES[m.accion] ?? m.accion}</strong>
     <span>{fecha(m.fecha)} · {m.administrador}</span>
-    <span className="ui-muted">{etiqueta('cuenta', m.estadoAnterior)} → {etiqueta('cuenta', m.estadoResultante)}</span>
+    <span className="ui-muted">Cuenta: {etiqueta('cuenta', m.estadoAnterior)} → {etiqueta('cuenta', m.estadoResultante)}</span>
+    {m.detalle && <span className="ui-muted">Motivo: {m.detalle}</span>}
   </li>)}</ol>
 }

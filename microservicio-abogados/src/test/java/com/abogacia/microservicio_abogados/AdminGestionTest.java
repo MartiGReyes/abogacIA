@@ -68,6 +68,8 @@ class AdminGestionTest extends AdminLecturaTest {
         when(cuentas.findByIdForUpdate(7L)).thenReturn(Optional.of(cuenta));
         when(context.getBean(com.abogacia.microservicio_abogados.padron.ValidarMatricula.class).validar(any(), any(), any(), any()))
             .thenReturn(com.abogacia.microservicio_abogados.padron.ValidarMatricula.Resultado.VALIDADA);
+        when(context.getBean(com.abogacia.microservicio_abogados.padron.ValidarMatricula.class).validar(any(AbogadoRegistrado.class)))
+            .thenReturn(com.abogacia.microservicio_abogados.padron.ValidarMatricula.Resultado.VALIDADA);
     }
     @Override @Test void componentScanRegistersConfigurationAndFilterChainWithoutNameCollision() {
         assertNotNull(context.getBean(AdminReadSecurity.class));

@@ -83,7 +83,8 @@ CREATE TABLE public.auditoria_cuenta (
     estado_anterior varchar(40),
     estado_resultante varchar(40) NOT NULL,
     fecha timestamp(6) with time zone NOT NULL,
-    administrador varchar(254) NOT NULL
+    administrador varchar(254) NOT NULL,
+    detalle varchar(500)
 );
 CREATE INDEX IF NOT EXISTS ix_auditoria_cuenta_cuenta ON public.auditoria_cuenta (id_cuenta, fecha);
 
@@ -129,7 +130,11 @@ CREATE TABLE public.abogados_registrados (
     verificacion_dni varchar(255), validacion_matricula varchar(255),
     sesion_didit varchar(255), resultado_didit_id varchar(255),
     confirmacion_vence timestamp(6) with time zone, intentos_confirmacion integer DEFAULT 0 NOT NULL ,
-    correo_pendiente varchar(254), token_correo_pendiente varchar(255)
+    correo_pendiente varchar(254), token_correo_pendiente varchar(255),
+    revision_matricula varchar(20),
+    revision_matricula_fecha timestamp(6) with time zone,
+    revision_matricula_admin varchar(254),
+    revision_matricula_motivo varchar(500)
 );
 CREATE TABLE public.abogado_especialidades (
     id_abogado bigint NOT NULL REFERENCES public.abogados_registrados(id_abogado),
@@ -193,7 +198,8 @@ CREATE TABLE public.auditoria_cuenta (
     estado_anterior varchar(40),
     estado_resultante varchar(40) NOT NULL,
     fecha timestamp(6) with time zone NOT NULL,
-    administrador varchar(254) NOT NULL
+    administrador varchar(254) NOT NULL,
+    detalle varchar(500)
 );
 CREATE INDEX IF NOT EXISTS ix_auditoria_cuenta_cuenta ON public.auditoria_cuenta (id_cuenta, fecha);
 

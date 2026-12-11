@@ -112,6 +112,8 @@ public class RegistrarAbogadoGestor {
   var resultado=matriculas.validar(matricula,a.getDni(),colegio,r.provincia());
   if(resultado!=ValidarMatricula.Resultado.VALIDADA && resultado!=ValidarMatricula.Resultado.PENDIENTE_REVISION)
    throw error(switch(resultado){case INEXISTENTE->"Matrícula inexistente en el padrón local.";case INACTIVA->"Matrícula no habilitada.";default->"La matrícula no corresponde al DNI validado.";});
+  // Una revisión administrativa corresponde a la matrícula revisada: si cambia, se descarta.
+  if(!matricula.equals(a.getNroMatricula()))a.limpiarRevisionMatricula();
   a.setNroMatricula(matricula);a.setColegioProfesional(colegio);a.setProvincia(r.provincia().trim());
   a.setEspecialidades(especialidades);a.setAniosExperiencia(r.aniosExperiencia());a.setHonorarios(r.honorarios());
   a.setLocalidad(r.localidad().trim());
@@ -146,7 +148,7 @@ public class RegistrarAbogadoGestor {
  public void actualizarEstado(AbogadoRegistrado a){
   if(java.util.Set.of("BAJA", "SUSPENDIDO").contains(a.getEstado().getNombreEstado()))return;
   if(a.getNroMatricula()!=null){
-   var actual=matriculas.validar(a.getNroMatricula(),a.getDni(),a.getColegioProfesional(),a.getProvincia());
+   var actual=matriculas.validar(a);
    a.setValidacionMatricula(actual.name());
    a.setMatriculaVerificada(actual==ValidarMatricula.Resultado.VALIDADA);
   }

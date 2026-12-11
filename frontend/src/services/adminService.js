@@ -21,7 +21,7 @@ export function crearServicioAdmin({ solicitar = fetchAutenticado,
         if (!body || typeof body !== 'object') throw new Error('Respuesta administrativa inválida.');
         return body;
     }
-    async function escribir(base, ruta, body, json = true) {
+    async function escribir(base, ruta, body, json = true, propios = {}) {
         let response;
         try {
             response = await solicitar(`${base.replace(/\/+$/, '')}/api/admin/${ruta}`, {
@@ -41,7 +41,7 @@ export function crearServicioAdmin({ solicitar = fetchAutenticado,
                 409: 'El estado de la cuenta cambió o no permite esta operación. Actualizá el listado.',
                 413: 'El archivo supera el máximo de 8 MiB.',
             };
-            throw new Error(mensajes[response.status] || 'No se pudo confirmar la operación. Consultá el estado antes de reintentar.');
+            throw new Error(propios[response.status] || mensajes[response.status] || 'No se pudo confirmar la operación. Consultá el estado antes de reintentar.');
         }
         const data = await response.json().catch(() => null);
         if (!data || typeof data !== 'object') throw new Error('Respuesta inválida. Consultá el estado antes de reintentar.');
@@ -57,6 +57,50 @@ export function crearServicioAdmin({ solicitar = fetchAutenticado,
             if (!['suspender', 'rehabilitar'].includes(accion) || confirmacion !== true)
                 throw new Error('Confirmá la operación sobre la cuenta seleccionada.');
             return escribir(tipo === 'ciudadanos' ? ciudadanos : abogados, `${tipo}/${id}/${accion}`, { confirmacion: true });
+        },
+        /** 3.4.2.2: ficha del ciudadano, sin datos personales sensibles. */
+        detalleCiudadano(id, signal) {
+            validarCuenta('ciudadanos', id);
+            return leer(ciudadanos, `ciudadanos/${id}`, signal);
+        },
+        /** 3.4.2.4: matrícula frente al padrón y revisión manual de los casos ambiguos. */
+        matricula(id, signal) {
+            validarCuenta('abogados', id);
+            return leer(abogados, `abogados/${id}/matricula`, signal);
+        },
+        revisarMatricula(id, decision, motivo, confirmacion) {
+            validarCuenta('abogados', id);
+            if (!['APROBAR', 'RECHAZAR'].includes(decision) || confirmacion !== true) throw new Error('Confirmá la decisión sobre la matrícula.');
+            const texto = String(motivo ?? '').trim();
+            if (decision === 'RECHAZAR' && texto.length < 5) throw new Error('Indicá el motivo del rechazo (al menos 5 caracteres).');
+            if (texto.length > 500) throw new Error('El motivo admite hasta 500 caracteres.');
+            return escribir(abogados, `abogados/${id}/matricula`, { confirmacion: true, decision, motivo: texto || null }, true, {
+                400: 'Revisá la decisión y el motivo indicado.',
+                409: 'El padrón ya determina el resultado de esta matrícula o la cuenta cambió. Actualizá la información.',
+            });
+        },
+        /** 3.4.2.6: moderación de valoraciones publicadas. */
+        valoraciones(filtros = {}, signal) {
+            const params = new URLSearchParams();
+            for (const campo of ['q', 'estado', 'pagina', 'tamano']) {
+                if (filtros[campo] !== undefined && filtros[campo] !== '') params.set(campo, filtros[campo]);
+            }
+            return leer(abogados, `abogados/valoraciones?${params}`, signal);
+        },
+        valoracion(id, signal) {
+            if (!/^[1-9]\d*$/.test(String(id))) throw new Error('Identificador de valoración inválido.');
+            return leer(abogados, `abogados/valoraciones/${id}`, signal);
+        },
+        moderar(id, accion, motivo, confirmacion) {
+            if (!/^[1-9]\d*$/.test(String(id))) throw new Error('Identificador de valoración inválido.');
+            if (!['ocultar', 'restaurar'].includes(accion) || confirmacion !== true) throw new Error('Confirmá la acción de moderación.');
+            const texto = String(motivo ?? '').trim();
+            if (accion === 'ocultar' && (texto.length < 5 || texto.length > 500)) throw new Error('Indicá el motivo de la moderación (5 a 500 caracteres).');
+            return escribir(abogados, `abogados/valoraciones/${id}/${accion}`, { confirmacion: true, motivo: accion === 'ocultar' ? texto : null }, true, {
+                400: 'Revisá el motivo de la moderación.',
+                404: 'La valoración ya no existe.',
+                409: 'La valoración ya estaba en ese estado. Actualizá el listado.',
+            });
         },
         padron(signal) { return leer(abogados, 'abogados/padron', signal); },
         actualizarPadron(archivo, confirmacion) {
@@ -79,7 +123,7 @@ export function crearServicioAdmin({ solicitar = fetchAutenticado,
         },
         ciudadanos(filtros = {}, signal) {
             const params = new URLSearchParams();
-            for (const campo of ['q', 'estado', 'pagina', 'tamano']) {
+            for (const campo of ['q', 'estado', 'identidad', 'pagina', 'tamano']) {
                 if (filtros[campo] !== undefined && filtros[campo] !== '') params.set(campo, filtros[campo]);
             }
             return leer(ciudadanos, `ciudadanos?${params}`, signal);

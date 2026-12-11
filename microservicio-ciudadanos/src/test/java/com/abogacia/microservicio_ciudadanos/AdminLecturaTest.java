@@ -167,7 +167,7 @@ class AdminLecturaTest {
         var filas = java.util.stream.LongStream.rangeClosed(11, 18).mapToObj(id -> {
             var c = cuenta(); c.setIdCiudadano(id); return c;
         }).toList();
-        when(cuentas.buscarAdmin(anyString(), anyString(), any(Pageable.class)))
+        when(cuentas.buscarAdmin(anyString(), anyString(), anyString(), any(Pageable.class)))
             .thenReturn(new PageImpl<>(filas, PageRequest.of(1, 10), 18));
         String body = mvc.perform(get(BASE).header("Authorization", admin()).param("q", " Ana%_! ")
                 .param("pagina", "1").param("tamano", "10"))
@@ -179,16 +179,16 @@ class AdminLecturaTest {
             .andExpect(jsonPath("$.contenido[0].estadoIdentidad").value("APROBADA"))
             .andReturn().getResponse().getContentAsString();
         assertFalse(body.contains("SECRET")); assertFalse(body.contains("private@example.com")); assertFalse(body.contains("12345678"));
-        verify(cuentas).buscarAdmin(eq("%ana!%!_!!%"), eq(""), eq(PageRequest.of(1, 10, Sort.by("apellido", "nombre", "idCiudadano"))));
+        verify(cuentas).buscarAdmin(eq("%ana!%!_!!%"), eq(""), eq(""), eq(PageRequest.of(1, 10, Sort.by("apellido", "nombre", "idCiudadano"))));
         verifyNoMoreInteractions(cuentas); verifyNoInteractions(verificaciones);
     }
 
     @Test void citizenListingHasDefaultsAndHandlesEmptyResults() throws Exception {
-        when(cuentas.buscarAdmin(eq(""), eq(""), any(Pageable.class))).thenReturn(Page.empty());
+        when(cuentas.buscarAdmin(eq(""), eq(""), eq(""), any(Pageable.class))).thenReturn(Page.empty());
         mvc.perform(get(BASE).header("Authorization", admin())).andExpect(status().isOk())
             .andExpect(jsonPath("$.contenido").isEmpty()).andExpect(jsonPath("$.total").value(0))
             .andExpect(jsonPath("$.tamano").value(10));
-        verify(cuentas).buscarAdmin(eq(""), eq(""), eq(PageRequest.of(0, 10, Sort.by("apellido", "nombre", "idCiudadano"))));
+        verify(cuentas).buscarAdmin(eq(""), eq(""), eq(""), eq(PageRequest.of(0, 10, Sort.by("apellido", "nombre", "idCiudadano"))));
     }
 
     @Test void invalidCitizenSearchDoesNotReachRepository() throws Exception {
@@ -214,5 +214,28 @@ class AdminLecturaTest {
         }
     }
 
+
+    @Test void citizenDetailShowsAccountAndVerificationWithoutPersonalData() throws Exception {
+        var c = cuenta(); c.setNroCelular("3510000000"); c.setDireccion("Calle Falsa 123");
+        when(cuentas.findById(7L)).thenReturn(Optional.of(c));
+        var v = new VerificacionIdentidad(7L); v.estado = "Approved"; v.inicio = Instant.parse("2026-10-01T12:00:00Z");
+        v.url = "https://secret.invalid"; v.sesion = "SECRET-SESSION";
+        when(verificaciones.findById(7L)).thenReturn(Optional.of(v));
+        String body = mvc.perform(get(BASE + "/7").header("Authorization", admin())).andExpect(status().isOk())
+            .andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(jsonPath("$.nombre").value("Persona")).andExpect(jsonPath("$.estadoCuenta").value("REGISTRADO"))
+            .andExpect(jsonPath("$.estadoSesion").value("Approved")).andExpect(jsonPath("$.inicioVerificacion").exists())
+            .andReturn().getResponse().getContentAsString();
+        for (String privado : List.of("12345678", "private@example.com", "3510000000", "Calle Falsa", "SECRET"))
+            assertFalse(body.contains(privado), privado);
+        mvc.perform(get(BASE + "/99").header("Authorization", admin())).andExpect(status().isNotFound());
+        mvc.perform(get(BASE + "/7").header("Authorization", "Bearer " + token("CIUDADANO", false, false))).andExpect(status().isForbidden());
+    }
+    @Test void citizenListingFiltersByIdentityResult() throws Exception {
+        when(cuentas.buscarAdmin(anyString(), anyString(), anyString(), any(Pageable.class))).thenReturn(Page.empty());
+        mvc.perform(get(BASE).param("identidad", "SIN_RESULTADO").header("Authorization", admin())).andExpect(status().isOk());
+        verify(cuentas).buscarAdmin(eq(""), eq(""), eq("SIN_RESULTADO"), any(Pageable.class));
+        mvc.perform(get(BASE).param("identidad", "MANUAL").header("Authorization", admin())).andExpect(status().isBadRequest());
+    }
 }
 

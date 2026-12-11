@@ -57,7 +57,7 @@ React 19 + Vite + Tailwind CSS v4 + TypeScript, con el diseño de Figma Make (na
 
 Los datos de PostgreSQL se guardan en el volumen `pgdata` y sobreviven a `docker compose down`. `init.sql` crea las bases, el esquema de cuentas y aplica la US07 al inicializar un volumen por primera vez. Sobre volúmenes existentes, aplicar el archivo `src/main/resources/db/cambio-correo-us07.sql` de cada microservicio a su base antes de actualizar ese servicio. Estos scripts conservan las filas existentes y pueden volver a ejecutarse.
 
-**Auditoría de administración (US35/US36):** los volúmenes creados antes de esta versión no tienen la tabla `auditoria_cuenta` y, como el esquema se valida al arrancar, ciudadanos y abogados no inician hasta crearla. Ejecutar una vez `./scripts/dev/Aplicar-MigracionAuditoria.ps1` (aplica `db/auditoria-cuenta-us35.sql` de cada microservicio; es idempotente) y después `docker compose up -d --build`. Los volúmenes nuevos ya la crean desde `init.sql`.
+**Panel de administración (auditoría, matrículas y moderación):** los volúmenes creados antes de esta versión no tienen `auditoria_cuenta`, las columnas de revisión de matrícula ni las de moderación de valoraciones. Como el esquema se valida al arrancar, ciudadanos y abogados no inician hasta aplicarlas. Ejecutar una vez `./scripts/dev/Aplicar-MigracionesAdmin.ps1` (idempotente; también crea las tablas de solicitudes y valoraciones si faltan) y después `docker compose up -d --build`. Los volúmenes nuevos ya quedan completos desde `init.sql`.
 
 ## Notas
 

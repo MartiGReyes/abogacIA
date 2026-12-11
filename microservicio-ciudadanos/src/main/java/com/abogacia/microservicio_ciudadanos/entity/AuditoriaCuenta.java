@@ -22,12 +22,20 @@ public class AuditoriaCuenta {
     private Instant fecha;
     @Column(nullable = false, length = 254)
     private String administrador;
+    /** Motivo informado por el administrador (por ejemplo, el de un rechazo de matrícula). */
+    @Column(length = 500)
+    private String detalle;
 
     protected AuditoriaCuenta() {}
 
     public AuditoriaCuenta(Long idCuenta, String accion, String estadoAnterior, String estadoResultante, Instant fecha, String administrador) {
         this.idCuenta = idCuenta; this.accion = accion; this.estadoAnterior = estadoAnterior;
         this.estadoResultante = estadoResultante; this.fecha = fecha; this.administrador = administrador;
+    }
+
+    public AuditoriaCuenta(Long idCuenta, String accion, String estadoAnterior, String estadoResultante, Instant fecha, String administrador, String detalle) {
+        this(idCuenta, accion, estadoAnterior, estadoResultante, fecha, administrador);
+        this.detalle = detalle;
     }
 
     public Long getId() { return id; }
@@ -37,4 +45,5 @@ public class AuditoriaCuenta {
     public String getEstadoResultante() { return estadoResultante; }
     public Instant getFecha() { return fecha; }
     public String getAdministrador() { return administrador; }
+    public String getDetalle() { return detalle; }
 }

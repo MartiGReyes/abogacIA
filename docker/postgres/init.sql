@@ -10,3 +10,7 @@ CREATE DATABASE abogacia_abogados;
 \connect abogacia_abogados
 \ir /opt/abogacia-db/abogados-base.sql
 \ir /opt/abogacia-db/abogados-us07.sql
+\ir /opt/abogacia-db/abogados-esquema-extendido.sql
+\ir /opt/abogacia-db/abogados-solicitudes.sql
+\ir /opt/abogacia-db/abogados-indicadores.sql
+\ir /opt/abogacia-db/abogados-admin.sql

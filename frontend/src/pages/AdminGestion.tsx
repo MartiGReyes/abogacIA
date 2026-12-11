@@ -63,7 +63,7 @@ export function AdminUsuarios() {
   const [historial, setHistorial] = useState<Cuenta | null>(null)
   const lista = useConsulta<Listado>(signal => adminService[tipo]({ ...filtros, tamano: 20 }, signal), [tipo, filtros])
   return <>
-    <div className="admin-section-head"><div><h2>Suspender y rehabilitar usuarios</h2><p className="ui-muted">Localizá la cuenta de un ciudadano o abogado. La suspensión es temporal y conserva todos sus datos.</p></div></div>
+    <div className="admin-section-head"><div><h2>Gestión de estados de las cuentas</h2><p className="ui-muted">Suspendé o rehabilitá la cuenta de un ciudadano o abogado. La suspensión es temporal y conserva todos sus datos.</p></div></div>
     <form className="card admin-filters" role="search" onSubmit={e => { e.preventDefault(); setMensaje(''); setFiltros({ ...filtros, q: texto.trim(), pagina: 0 }) }}>
       <label>Tipo de cuenta<select className="field w-full" value={tipo} onChange={e => { setTipo(e.target.value as Tipo); setTexto(''); setMensaje(''); setFiltros({ q: '', estado: filtros.estado, pagina: 0 }) }}><option value="ciudadanos">Ciudadanos</option><option value="abogados">Abogados</option></select></label>
       <label className="admin-filters-search">Nombre o apellido<input className="field w-full" maxLength={100} value={texto} onChange={e => setTexto(e.target.value)} /></label>

@@ -60,7 +60,8 @@ public class ValoracionesController {
     private ResponseEntity<?> listar(long abogado,String orden,LocalDate dia){
         if(!Set.of("recientes","antiguas").contains(orden))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Orden no válido.");
         if(jdbc.queryForObject("select count(*) from abogados_registrados where id_abogado=?",Long.class,abogado)!=1)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Abogado no encontrado.");
-        String filtro=" from valoracion_contacto v join contacto_whatsapp c on c.id=v.id_contacto where c.id_abogado=?";
+        // Las valoraciones ocultas por moderación (3.4.2.6) no se publican ni cuentan en el promedio.
+        String filtro=" from valoracion_contacto v join contacto_whatsapp c on c.id=v.id_contacto where c.id_abogado=? and not v.oculta";
         Object[] args={abogado};
         if(dia!=null){
             filtro+=" and v.creado_en>=? and v.creado_en<?";

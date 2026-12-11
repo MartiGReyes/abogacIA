@@ -55,7 +55,7 @@ public class AdminLecturaController {
         String provincia, String localidad, List<String> especialidades, Integer aniosExperiencia, String estadoCuenta,
         String estadoIdentidad, String estadoMatricula, Boolean matriculaVerificada, Boolean correoConfirmado,
         java.time.LocalDate fechaRegistro) {}
-    public record Movimiento(String accion, String estadoAnterior, String estadoResultante, Instant fecha, String administrador) {}
+    public record Movimiento(String accion, String estadoAnterior, String estadoResultante, Instant fecha, String administrador, String detalle) {}
     public record VerificacionFila(Long id, String nombre, String apellido, String estadoCuenta, String resultado,
         String estadoSesion, Instant inicio, Instant ultimaConsulta) {}
     public record Verificaciones(List<VerificacionFila> contenido, int pagina, int tamano, long total, int paginas) {}
@@ -97,7 +97,7 @@ public class AdminLecturaController {
         if (id == null || id <= 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Identificador inválido.");
         if (!cuentas.existsById(id)) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Cuenta no encontrada.");
         return lectura(auditoria.findTop50ByIdCuentaOrderByFechaDescIdDesc(id).stream()
-            .map(m -> new Movimiento(m.getAccion(), m.getEstadoAnterior(), m.getEstadoResultante(), m.getFecha(), m.getAdministrador())).toList());
+            .map(m -> new Movimiento(m.getAccion(), m.getEstadoAnterior(), m.getEstadoResultante(), m.getFecha(), m.getAdministrador(), m.getDetalle())).toList());
     }
 
     /** US37: listado de verificaciones con búsqueda por usuario y filtro por resultado. Solo lectura. */

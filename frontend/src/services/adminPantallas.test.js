@@ -22,12 +22,13 @@ test('rutas administrativas protegen el contenido y muestran formularios y carga
                         import React from 'react';
                         import { renderToStaticMarkup } from 'react-dom/server.node';
                         import { MemoryRouter } from 'react-router-dom';
-                        import { AdminProtegido, AdminPanel, AdminAbogados, AdminIdentidad } from ${JSON.stringify(component)};
+                        import { AdminProtegido, AdminPanel, AdminAbogados, AdminIdentidad, AdminCiudadanos, AdminPerfil } from ${JSON.stringify(component)};
                         import { AdminUsuarios, AdminPadron } from ${JSON.stringify(component.replace('/Admin.tsx', '/AdminGestion.tsx'))};
+                        import { AdminMatriculas, AdminModeracion } from ${JSON.stringify(component.replace('/Admin.tsx', '/AdminRevision.tsx'))};
                         import { setSesion } from '${context}';
                         export function render(sesion, vista) {
                             setSesion(sesion);
-                            const Content = { panel: AdminPanel, abogados: AdminAbogados, identidad: AdminIdentidad, usuarios: AdminUsuarios, padron: AdminPadron }[vista];
+                            const Content = { panel: AdminPanel, abogados: AdminAbogados, identidad: AdminIdentidad, usuarios: AdminUsuarios, padron: AdminPadron, ciudadanos: AdminCiudadanos, matriculas: AdminMatriculas, moderacion: AdminModeracion, perfil: AdminPerfil }[vista];
                             return renderToStaticMarkup(React.createElement(MemoryRouter, null,
                                 React.createElement(AdminProtegido, null, React.createElement(Content))));
                         }
@@ -48,6 +49,7 @@ test('rutas administrativas protegen el contenido y muestran formularios y carga
         assert.ok(!render(sesion, 'identidad').includes('Buscar verificaciones'));
         assert.ok(!render(sesion, 'usuarios').includes('Buscar usuarios'));
         assert.ok(!render(sesion, 'padron').includes('Archivo del padrón'));
+        for (const vista of ['ciudadanos', 'matriculas', 'moderacion', 'perfil']) assert.ok(!render(sesion, vista).includes('Cerrar sesión'), vista);
     }
     const admin = { rol: 'ADMIN', expiresAt: Date.now() + 60000 };
     const panel = render(admin, 'panel');
@@ -59,6 +61,16 @@ test('rutas administrativas protegen el contenido y muestran formularios y carga
     assert.match(render(admin, 'usuarios'), /Estado de cuenta/);
     for (const kpi of ['Ciudadanos registrados', 'Abogados registrados', 'Cuentas activas', 'Suspendidas', 'Dadas de baja']) assert.ok(panel.includes(kpi), kpi);
     assert.match(render(admin, 'padron'), /Archivo del padrón/);
+    for (const item of ['Ciudadanos', 'Matrículas', 'Estados de cuenta', 'Moderación', 'aria-haspopup="menu"']) assert.ok(panel.includes(item), item);
+    assert.match(panel, /Requiere atención/);
+    const ciudadanosVista = render(admin, 'ciudadanos');
+    for (const label of ['Ciudadanos registrados', 'Nombre o apellido', 'Estado de cuenta', 'Identidad', 'Sin resultado', 'Cargando ciudadanos']) assert.ok(ciudadanosVista.includes(label), label);
+    const matriculasVista = render(admin, 'matriculas');
+    for (const label of ['Validación de matrículas profesionales', 'Pendientes de revisión', 'Rechazadas', 'aria-selected="true"']) assert.ok(matriculasVista.includes(label), label);
+    const moderacionVista = render(admin, 'moderacion');
+    for (const label of ['Moderación de contenido', 'Publicadas', 'Ocultas', 'Cargando valoraciones']) assert.ok(moderacionVista.includes(label), label);
+    const perfilVista = render(admin, 'perfil');
+    for (const label of ['Mi perfil', 'Modificación de datos', 'ADMIN_PASSWORD_HASH']) assert.ok(perfilVista.includes(label), label);
     assert.match(render(admin, 'padron'), /Confirmo que quiero reemplazar/);
     const previous = globalThis.window;
     globalThis.window = { location: { search: '' } };

@@ -38,7 +38,7 @@ public class AdministrarCuentaGestor {
             c.setAccesoRegistroHash(null); c.setAccesoRegistroVence(null);
         } else {
             if (!"SUSPENDIDO".equals(actual)) throw new ResponseStatusException(HttpStatus.CONFLICT, "Solo se puede rehabilitar una cuenta suspendida.");
-            var validacion = matriculas.validar(c.getNroMatricula(), c.getDni(), c.getColegioProfesional(), c.getProvincia());
+            var validacion = matriculas.validar(c);
             c.setValidacionMatricula(validacion.name());
             c.setMatriculaVerificada(validacion == com.abogacia.microservicio_abogados.padron.ValidarMatricula.Resultado.VALIDADA);
             boolean habilitada = !c.esSolicitud() && c.getCorreoConfirmado() && "APROBADA".equals(c.getVerificacionDni()) && "VALIDADA".equals(c.getValidacionMatricula());

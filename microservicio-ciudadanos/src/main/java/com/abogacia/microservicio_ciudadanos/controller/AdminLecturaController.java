@@ -27,7 +27,10 @@ public class AdminLecturaController {
         Instant inicio, Instant ultimaConsulta, Instant consentimientoFecha) {}
     public record CiudadanoFila(Long id, String nombre, String apellido, String estadoCuenta, String estadoIdentidad) {}
     public record Listado(List<CiudadanoFila> contenido, int pagina, int tamano, long total, int paginas) {}
-    public record Movimiento(String accion, String estadoAnterior, String estadoResultante, Instant fecha, String administrador) {}
+    /** 3.4.2.2: ficha del ciudadano. Sin DNI, correo, teléfono, domicilio, fecha de nacimiento ni credenciales. */
+    public record CiudadanoDetalle(Long id, String nombre, String apellido, String estadoCuenta, String estadoIdentidad,
+        boolean correoConfirmado, String estadoSesion, Instant inicioVerificacion, Instant ultimaConsulta) {}
+    public record Movimiento(String accion, String estadoAnterior, String estadoResultante, Instant fecha, String administrador, String detalle) {}
     public record VerificacionFila(Long id, String nombre, String apellido, String estadoCuenta, String resultado,
         String estadoSesion, Instant inicio, Instant ultimaConsulta) {}
     public record Verificaciones(List<VerificacionFila> contenido, int pagina, int tamano, long total, int paginas) {}
@@ -35,11 +38,12 @@ public class AdminLecturaController {
 
     @GetMapping
     public ResponseEntity<Listado> ciudadanos(@RequestParam(defaultValue = "") String q,
-            @RequestParam(defaultValue = "") String estado,
+            @RequestParam(defaultValue = "") String estado, @RequestParam(defaultValue = "") String identidad,
             @RequestParam(defaultValue = "0") int pagina, @RequestParam(defaultValue = "10") int tamano) {
-        if (pagina < 0 || pagina > 100000 || tamano < 1 || tamano > 100 || q.length() > 100 || estado.length() > 40)
+        if (pagina < 0 || pagina > 100000 || tamano < 1 || tamano > 100 || q.length() > 100 || estado.length() > 40
+                || !Set.of("", "APROBADA", "RECHAZADA", "PENDIENTE", "SIN_RESULTADO").contains(identidad))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Búsqueda o paginación inválida.");
-        var resultado = cuentas.buscarAdmin(patron(q), estado.trim(), PageRequest.of(pagina, tamano, Sort.by("apellido", "nombre", "idCiudadano")));
+        var resultado = cuentas.buscarAdmin(patron(q), estado.trim(), identidad, PageRequest.of(pagina, tamano, Sort.by("apellido", "nombre", "idCiudadano")));
         var filas = resultado.getContent().stream().map(c -> new CiudadanoFila(c.getIdCiudadano(), c.getNombre(), c.getApellido(),
             c.getEstado() == null ? "SIN_ESTADO" : c.getEstado().getNombreEstado(), c.getVerificacionDni())).toList();
         return lectura(new Listado(filas, pagina, tamano, resultado.getTotalElements(), resultado.getTotalPages()));
@@ -65,13 +69,23 @@ public class AdminLecturaController {
             local == null ? null : local.consentimientoFecha));
     }
 
+    @GetMapping("/{id}")
+    public ResponseEntity<CiudadanoDetalle> detalle(@PathVariable Long id) {
+        if (id == null || id <= 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Identificador inválido.");
+        var c = cuentas.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Cuenta no encontrada."));
+        var v = verificaciones.findById(id).orElse(null);
+        return lectura(new CiudadanoDetalle(c.getIdCiudadano(), c.getNombre(), c.getApellido(),
+            c.getEstado() == null ? "SIN_ESTADO" : c.getEstado().getNombreEstado(), c.getVerificacionDni(), c.getCorreoConfirmado(),
+            v == null ? "SIN_SESION" : v.estado, v == null ? null : v.inicio, v == null ? null : v.ultimaConsulta));
+    }
+
     /** US35/US36: suspensiones y rehabilitaciones registradas, de la más reciente a la más antigua. */
     @GetMapping("/{id}/historial")
     public ResponseEntity<List<Movimiento>> historial(@PathVariable Long id) {
         if (id == null || id <= 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Identificador inválido.");
         if (!cuentas.existsById(id)) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Cuenta no encontrada.");
         return lectura(auditoria.findTop50ByIdCuentaOrderByFechaDescIdDesc(id).stream()
-            .map(m -> new Movimiento(m.getAccion(), m.getEstadoAnterior(), m.getEstadoResultante(), m.getFecha(), m.getAdministrador())).toList());
+            .map(m -> new Movimiento(m.getAccion(), m.getEstadoAnterior(), m.getEstadoResultante(), m.getFecha(), m.getAdministrador(), m.getDetalle())).toList());
     }
 
     /** US37: listado de verificaciones con búsqueda por usuario y filtro por resultado. Solo lectura. */

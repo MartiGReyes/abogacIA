@@ -57,7 +57,7 @@ class AdminEntornoArchivosTest {
         var auth = map(map(services.get("autenticacion-admin-test")).get("environment"));
         assertEquals("http://ciudadanos-admin-test:8080", auth.get("CIUDADANOS_URL"));
         assertEquals("http://abogados-admin-test:8082", auth.get("ABOGADOS_URL"));
-        assertEquals("admin.ep06@example.com", auth.get("ADMIN_MAIL"));
+        assertEquals("${EP06_ADMIN_MAIL:-admin.ep06@example.com}", auth.get("ADMIN_MAIL"));
         assertTrue(auth.get("ADMIN_PASSWORD_HASH").toString().startsWith("${EP06_ADMIN_HASH"));
     }
 
@@ -72,5 +72,14 @@ class AdminEntornoArchivosTest {
         assertTrue(sql.contains("GRANT SELECT ON ALL TABLES"));
         assertFalse(sql.contains("GRANT ALL")); assertFalse(sql.contains("abogacia_dev.perfiles_prueba"));
         assertFalse(sql.contains("COPY ")); assertFalse(sql.contains("\\include"));
+    }
+
+    @Test void moderationFixturesAreGuardedSyntheticAndGrantOnlyModerationColumns() throws Exception {
+        String sql = Files.readString(Path.of("../docker/admin-readonly/init/03-matriculas-moderacion.sql"));
+        assertTrue(sql.contains("current_database() <> 'ep06_test_control'"));
+        assertTrue(sql.contains("current_database() <> 'ep06_abogados_test'"));
+        assertTrue(sql.contains("mail NOT LIKE '%@ep06.example.com'"));
+        assertTrue(sql.contains("GRANT UPDATE (oculta, moderada_en, moderada_por, motivo_moderacion) ON public.valoracion_contacto"));
+        assertFalse(sql.contains("GRANT ALL")); assertFalse(sql.contains("DELETE FROM")); assertFalse(sql.matches("(?s).*GRANT[^;]*DELETE.*")); assertFalse(sql.contains("COPY "));
     }
 }

@@ -108,7 +108,9 @@ if (-not $SoloAplicaciones -and -not $OmitirBase) {
             @{ base = 'abogacia_ciudadanos'; tabla = 'ciudadano'; inicial = 'docker/postgres/ciudadanos-base.sql'
                migraciones = @('microservicio-ciudadanos/src/main/resources/db/cambio-correo-us07.sql', 'microservicio-ciudadanos/src/main/resources/db/auditoria-cuenta-us35.sql') },
             @{ base = 'abogacia_abogados'; tabla = 'abogados_registrados'; inicial = 'docker/postgres/abogados-base.sql'
-               migraciones = @('microservicio-abogados/src/main/resources/db/cambio-correo-us07.sql', 'microservicio-abogados/src/main/resources/db/auditoria-cuenta-us35.sql') }
+               migraciones = @('microservicio-abogados/src/main/resources/db/cambio-correo-us07.sql', 'microservicio-abogados/src/main/resources/db/auditoria-cuenta-us35.sql',
+                               'microservicio-abogados/src/main/resources/db/esquema-extendido-v1.sql', 'microservicio-abogados/src/main/resources/db/solicitudes.sql',
+                               'microservicio-abogados/src/main/resources/db/indicadores.sql', 'microservicio-abogados/src/main/resources/db/admin-matricula-moderacion.sql') }
         )
         foreach ($e in $esquemas) {
             $existe = Consultar-Sql $e.base "select to_regclass('public.$($e.tabla)') is not null"

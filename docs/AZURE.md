@@ -38,7 +38,7 @@ cuando no se usa: `az postgres flexible-server stop -g rg-abogacia -n <servidor>
    (recompila las imágenes con la etiqueta del commit y actualiza las apps, sin tocar la base).
 
 El script es idempotente: crea lo que falta y actualiza lo que existe. Para el esquema, crea las tablas
-solo si la base está vacía y siempre aplica las migraciones idempotentes (US07 y auditoría US35/US36).
+solo si la base está vacía y siempre aplica las migraciones idempotentes: US07, auditoría, tablas de solicitudes y valoraciones, revisión de matrículas y moderación.
 Abre temporalmente el firewall del PostgreSQL a la IP local para eso y lo cierra al terminar.
 
 ## Datos y servicios opcionales
@@ -49,6 +49,7 @@ Abre temporalmente el firewall del PostgreSQL a la IP local para eso y lo cierra
 - **Didit**: completar `DIDIT_*`. Los callbacks se configuran solos con la URL pública
   (`/verificar-identidad-ciudadano` y `/registro-abogado`); registrar esa URL también en el panel de Didit.
 - **Correo**: `ABOGACIA_CORREO_ENABLED=true` y datos SMTP (ver INTEGRACION-GMAIL-ABOGACIA.md).
+- **Fotos de perfil de abogados**: se guardan como archivos (`abogacia.fotos.directorio`). En Azure requieren montar un volumen de Azure Files en `abogacia-abogados`. Sin ese volumen quedan deshabilitadas, que es el valor por defecto.
 - **Lexi / n8n**: no se despliega por defecto. Si se publica n8n aparte, poner su webhook en `LEXI_WEBHOOK_URL`.
 
 ## Problemas frecuentes

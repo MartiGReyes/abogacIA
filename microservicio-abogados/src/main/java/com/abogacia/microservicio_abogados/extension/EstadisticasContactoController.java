@@ -85,7 +85,7 @@ public class EstadisticasContactoController {
             resultado.put("ingresos",serie(abogado,r,true));
         }
         if(incluirConsultas)resultado.put("consultas",serie(abogado,r,false));
-        if(incluirValoraciones)resultado.put("valoraciones",jdbc.queryForMap("select count(*) cantidad,round(avg(v.puntuacion),2) promedio from valoracion_contacto v join contacto_whatsapp c on c.id=v.id_contacto where c.id_abogado=?",abogado));
+        if(incluirValoraciones)resultado.put("valoraciones",jdbc.queryForMap("select count(*) cantidad,round(avg(v.puntuacion),2) promedio from valoracion_contacto v join contacto_whatsapp c on c.id=v.id_contacto where c.id_abogado=? and not v.oculta",abogado));
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(resultado);
     }
 

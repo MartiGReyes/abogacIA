@@ -10,7 +10,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Repository
 public class ContactoRegistro {
     private final JdbcTemplate jdbc;
-    private static final String COLUMNAS="c.*,v.puntuacion,v.comentario,v.creado_en valorada_en,v.actualizado_en valoracion_actualizada";
+    private static final String COLUMNAS="c.*,v.puntuacion,v.comentario,v.creado_en valorada_en,v.actualizado_en valoracion_actualizada,v.oculta valoracion_oculta";
     private static final String TABLAS="contacto_whatsapp c left join valoracion_contacto v on v.id_contacto=c.id";
     public ContactoRegistro(JdbcTemplate jdbc){this.jdbc=jdbc;}
     @Transactional
@@ -54,7 +54,7 @@ public class ContactoRegistro {
         for(String c:List.of("nombre","telefono","resumen","mensaje","estado"))m.put(c,r.getString(c));
         m.put("areaJuridica",r.getString("area_juridica"));
         m.put("creadoEn",fecha(r.getTimestamp("creado_en")));m.put("actualizadoEn",fecha(r.getTimestamp("actualizado_en")));
-        if(ciudadano&&r.getObject("puntuacion")!=null){Map<String,Object> v=new LinkedHashMap<>();v.put("puntuacion",r.getInt("puntuacion"));v.put("comentario",r.getString("comentario"));v.put("creadoEn",fecha(r.getTimestamp("valorada_en")));v.put("actualizadoEn",fecha(r.getTimestamp("valoracion_actualizada")));m.put("valoracion",v);}
+        if(ciudadano&&r.getObject("puntuacion")!=null){Map<String,Object> v=new LinkedHashMap<>();v.put("puntuacion",r.getInt("puntuacion"));v.put("comentario",r.getString("comentario"));v.put("creadoEn",fecha(r.getTimestamp("valorada_en")));v.put("actualizadoEn",fecha(r.getTimestamp("valoracion_actualizada")));v.put("moderada",r.getBoolean("valoracion_oculta"));m.put("valoracion",v);}
         return m;
     }
 }

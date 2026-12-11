@@ -9,7 +9,10 @@ CREATE TABLE IF NOT EXISTS public.auditoria_cuenta (
     estado_anterior varchar(40),
     estado_resultante varchar(40) NOT NULL,
     fecha timestamp(6) with time zone NOT NULL,
-    administrador varchar(254) NOT NULL
+    administrador varchar(254) NOT NULL,
+    detalle varchar(500)
 );
+-- Bases que aplicaron la primera versión de este script.
+ALTER TABLE public.auditoria_cuenta ADD COLUMN IF NOT EXISTS detalle varchar(500);
 CREATE INDEX IF NOT EXISTS ix_auditoria_cuenta_cuenta ON public.auditoria_cuenta (id_cuenta, fecha);
 COMMIT;

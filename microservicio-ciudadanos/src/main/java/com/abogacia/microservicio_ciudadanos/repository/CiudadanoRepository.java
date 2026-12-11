@@ -12,15 +12,18 @@ public interface CiudadanoRepository extends JpaRepository<Ciudadano, Long> {
         where (:q = '' or lower(coalesce(c.nombre, '')) like :q escape '!'
             or lower(coalesce(c.apellido, '')) like :q escape '!')
         and (:estado = '' or e.nombreEstado = :estado)
+        and (:identidad = '' or (:identidad = 'SIN_RESULTADO' and c.verificacionDni is null) or c.verificacionDni = :identidad)
         """, countQuery = """
         select count(c) from Ciudadano c left join c.estado e
         where (:q = '' or lower(coalesce(c.nombre, '')) like :q escape '!'
             or lower(coalesce(c.apellido, '')) like :q escape '!')
         and (:estado = '' or e.nombreEstado = :estado)
+        and (:identidad = '' or (:identidad = 'SIN_RESULTADO' and c.verificacionDni is null) or c.verificacionDni = :identidad)
         """)
     org.springframework.data.domain.Page<Ciudadano> buscarAdmin(
         @org.springframework.data.repository.query.Param("q") String q,
         @org.springframework.data.repository.query.Param("estado") String estado,
+        @org.springframework.data.repository.query.Param("identidad") String identidad,
         org.springframework.data.domain.Pageable pagina);
 
     /** US37: verificaciones de identidad registradas localmente (resultado oficial recibido de Didit). */

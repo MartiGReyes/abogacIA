@@ -31,6 +31,10 @@ services:
       - ./docker/postgres/abogados-base.sql:/opt/abogacia-db/abogados-base.sql:ro
       - ./microservicio-ciudadanos/src/main/resources/db/cambio-correo-us07.sql:/opt/abogacia-db/ciudadanos-us07.sql:ro
       - ./microservicio-abogados/src/main/resources/db/cambio-correo-us07.sql:/opt/abogacia-db/abogados-us07.sql:ro
+      - ./microservicio-abogados/src/main/resources/db/esquema-extendido-v1.sql:/opt/abogacia-db/abogados-esquema-extendido.sql:ro
+      - ./microservicio-abogados/src/main/resources/db/solicitudes.sql:/opt/abogacia-db/abogados-solicitudes.sql:ro
+      - ./microservicio-abogados/src/main/resources/db/indicadores.sql:/opt/abogacia-db/abogados-indicadores.sql:ro
+      - ./microservicio-abogados/src/main/resources/db/admin-matricula-moderacion.sql:/opt/abogacia-db/abogados-admin.sql:ro
     ports:
       # 5433 en la máquina para no chocar con un PostgreSQL instalado localmente.
       - "5433:5432"

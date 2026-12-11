@@ -1,12 +1,13 @@
-import { useState, type ReactNode } from 'react'
-import { Link, NavLink, Navigate, useLocation } from 'react-router-dom'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Link, NavLink, Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { cerrarSesion } from '../services/authService'
 import { Heading, Icon, Modal } from '../product/UI'
 import { useSesion } from '../AuthContext'
 import { adminService, puedeAdministrar } from '../services/adminService.js'
 import { AccionCuenta } from './AdminGestion'
 import {
   ESTADOS_CUENTA, ESTADOS_MATRICULA, RESULTADOS_IDENTIDAD, ErrorConsulta, EstadoBadge, Historial, Paginacion, SinResultados,
-  etiqueta, fecha, fechaCorta, nombreCompleto, useConsulta, type Movimiento, type Recurso, type Tipo,
+  RESULTADOS_CIUDADANO, datosSesion, etiqueta, fecha, fechaCorta, nombreCompleto, useConsulta, type Movimiento, type Recurso, type Tipo,
 } from './adminComun'
 
 type Indicadores = { total: number; porEstado: { estado: string; cantidad: number }[]; consultadoEn: string }
@@ -16,21 +17,88 @@ type Detalle = Omit<Fila, 'fechaRegistro'> & { colegioProfesional: string | null
 type Identidad = { id: number; estadoCuenta: string; estadoIdentidad: string; estadoSesion: string; inicio: string | null; ultimaConsulta: string | null; consentimientoFecha: string | null }
 type Verificacion = { id: number; nombre: string | null; apellido: string | null; estadoCuenta: string; resultado: string; estadoSesion: string; inicio: string | null; ultimaConsulta: string | null }
 
+/* ───────────────────────── 3.4.2.7 / 3.4.2.8 · Menú del administrador ───────────────────────── */
+
+type SesionAdmin = { token?: string; rol?: string; expiresAt: number } | null
+
+function MenuAdmin() {
+  const sesion = useSesion() as SesionAdmin
+  const navigate = useNavigate()
+  const [abierto, setAbierto] = useState(false)
+  const raiz = useRef<HTMLDivElement>(null)
+  const { correo } = datosSesion(sesion?.token)
+  const nombre = correo || 'Administrador'
+  useEffect(() => {
+    if (!abierto) return
+    const fuera = (e: MouseEvent) => { if (!raiz.current?.contains(e.target as Node)) setAbierto(false) }
+    const tecla = (e: KeyboardEvent) => { if (e.key === 'Escape') setAbierto(false) }
+    document.addEventListener('mousedown', fuera); document.addEventListener('keydown', tecla)
+    return () => { document.removeEventListener('mousedown', fuera); document.removeEventListener('keydown', tecla) }
+  }, [abierto])
+  return <div className="admin-user" ref={raiz}>
+    <button type="button" className="admin-user-trigger" aria-haspopup="menu" aria-expanded={abierto} onClick={() => setAbierto(a => !a)}>
+      <span className="admin-avatar" aria-hidden="true">{nombre.charAt(0).toUpperCase()}</span>
+      <span className="admin-user-name"><strong>{nombre}</strong><small>Administrador</small></span>
+      <span className={`admin-user-chevron ${abierto ? 'is-open' : ''}`} aria-hidden="true"><Icon name="down" /></span>
+    </button>
+    {abierto && <div className="admin-user-menu" role="menu" aria-label="Cuenta del administrador">
+      <div className="admin-user-menu-head"><strong>{nombre}</strong><span className="ui-muted">Sesión de administrador</span></div>
+      <Link role="menuitem" to="/admin/perfil" onClick={() => setAbierto(false)}>Mi perfil</Link>
+      <button role="menuitem" type="button" className="admin-user-logout" onClick={() => { setAbierto(false); cerrarSesion(); navigate('/admin/iniciar-sesion', { replace: true }) }}>Cerrar sesión</button>
+    </div>}
+  </div>
+}
+
 export function AdminProtegido({ children, soloLectura = false }: { children: ReactNode; soloLectura?: boolean }) {
   const sesion = useSesion()
   if (!sesion) return <Navigate to="/admin/iniciar-sesion" replace />
   if (!puedeAdministrar(sesion)) return <div className="pt-24 px-6" role="alert">Acceso exclusivo para administradores.</div>
   return <div className="admin-workspace">
-    <header className="admin-heading"><div><p className="eyebrow">abogacIA · Gestión de la plataforma</p><Heading level={1}>Administración</Heading><p className="ui-muted">Supervisá la actividad de la plataforma, las cuentas y sus verificaciones.</p></div><span className="admin-emblem" aria-hidden="true"><Icon name="shield" /></span></header>
+    <header className="admin-heading"><div><p className="eyebrow">abogacIA · Gestión de la plataforma</p><Heading level={1}>Administración</Heading><p className="ui-muted">Supervisá la actividad de la plataforma, las cuentas y sus verificaciones.</p></div><MenuAdmin /></header>
     <nav aria-label="Administración" className="admin-navigation">
       <NavLink end to="/admin"><Icon name="chart" />Panel de control</NavLink>
-      <NavLink to="/admin/abogados"><Icon name="briefcase" />Abogados registrados</NavLink>
-      {!soloLectura && <NavLink to="/admin/usuarios"><Icon name="shield" />Suspender y rehabilitar</NavLink>}
-      <NavLink to="/admin/identidad"><Icon name="check" />Verificación de identidad</NavLink>
-      {!soloLectura && <NavLink to="/admin/padron"><Icon name="cases" />Padrón profesional</NavLink>}
+      <NavLink to="/admin/ciudadanos"><Icon name="globe" />Ciudadanos</NavLink>
+      <NavLink to="/admin/abogados"><Icon name="briefcase" />Abogados</NavLink>
+      {!soloLectura && <NavLink to="/admin/matriculas"><Icon name="scale" />Matrículas</NavLink>}
+      {!soloLectura && <NavLink to="/admin/usuarios"><Icon name="shield" />Estados de cuenta</NavLink>}
+      <NavLink to="/admin/identidad"><Icon name="check" />Identidad</NavLink>
+      {!soloLectura && <NavLink to="/admin/moderacion"><Icon name="star" />Moderación</NavLink>}
+      {!soloLectura && <NavLink to="/admin/padron"><Icon name="cases" />Padrón</NavLink>}
     </nav>
     <section className="admin-content">{children}</section>
   </div>
+}
+
+/* ───────────────────────── 3.4.2.7 · Perfil del administrador ───────────────────────── */
+
+export function AdminPerfil() {
+  const sesion = useSesion() as SesionAdmin
+  const datos = datosSesion(sesion?.token)
+  const [ahora] = useState(() => Date.now())
+  const restante = sesion ? Math.max(0, Math.round((sesion.expiresAt - ahora) / 60000)) : 0
+  return <>
+    <div className="admin-section-head"><div><h2>Mi perfil</h2><p className="ui-muted">Datos de la cuenta de administrador con la que iniciaste sesión.</p></div></div>
+    <div className="admin-profile">
+      <section className="card admin-profile-card" aria-label="Datos de la cuenta">
+        <div className="admin-profile-id"><span className="admin-avatar admin-avatar--lg" aria-hidden="true">{(datos.correo || 'A').charAt(0).toUpperCase()}</span>
+          <div><h3>{datos.correo || 'Administrador'}</h3><span className="ui-badge ui-badge--success">Administrador</span></div></div>
+        <dl className="admin-dl">{([
+          ['Correo electrónico', datos.correo || 'No informado por el servidor'], ['Rol', 'Administrador de la plataforma'],
+          ['Inicio de sesión', fecha(datos.emitido)], ['La sesión vence', `${fecha(datos.vence)} (en ${restante} min)`],
+        ] as const).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+      </section>
+      <section className="card admin-profile-card" aria-label="Modificación de datos">
+        <h3>Modificación de datos</h3>
+        <p>Por seguridad, el correo y la contraseña del administrador no se editan desde el panel: se definen en la configuración del servidor de autenticación. Así, una sesión abierta en un equipo ajeno no permite apropiarse de la cuenta.</p>
+        <ol className="admin-steps">
+          <li>Generar el hash BCrypt de la nueva contraseña.</li>
+          <li>Actualizar <code>ADMIN_MAIL</code> y <code>ADMIN_PASSWORD_HASH</code> en la configuración del servidor.</li>
+          <li>Reiniciar el servicio de autenticación. Las sesiones abiertas vencen solas.</li>
+        </ol>
+        <p className="admin-footnote">El procedimiento completo está en la guía de autenticación del proyecto (docs/AUTENTICACION.md).</p>
+      </section>
+    </div>
+  </>
 }
 
 /* ───────────────────────── US33 · Panel de control ───────────────────────── */
@@ -57,6 +125,33 @@ function Distribucion({ titulo, recurso }: { titulo: string; recurso: Recurso<In
   </section>
 }
 
+/** Contadores de tareas pendientes; cada uno se consulta y falla por separado. */
+function Pendiente({ titulo, detalle, destino, accion, consultar }: { titulo: string; detalle: string; destino: string; accion: string; consultar: (s: AbortSignal) => Promise<number> }) {
+  const r = useConsulta<number>(consultar, [])
+  return <div className="admin-attention-item">
+    <div><span className="admin-attention-count">{r.error ? '!' : r.datos ?? '…'}</span>
+      <div><strong>{titulo}</strong><span className="ui-muted">{r.error ? 'No se pudo consultar.' : detalle}</span></div></div>
+    <Link className="btn btn-secondary btn-sm" to={destino}>{accion}</Link>
+  </div>
+}
+
+function Atencion() {
+  const total = (p: Promise<{ total: number }>) => p.then(d => d.total)
+  return <section className="admin-attention" aria-label="Requiere atención">
+    <h3>Requiere atención</h3>
+    <div className="admin-attention-grid">
+      <Pendiente titulo="Matrículas por revisar" detalle="El padrón no permite resolverlas automáticamente." destino="/admin/matriculas" accion="Revisar matrículas"
+        consultar={s => total(adminService.abogados({ matricula: 'PENDIENTE_REVISION', tamano: 1 }, s))} />
+      <Pendiente titulo="Verificaciones de identidad pendientes" detalle="Ciudadanos y abogados sin resultado definitivo de Didit." destino="/admin/identidad?resultado=PENDIENTE" accion="Ver verificaciones"
+        consultar={s => Promise.all([total(adminService.verificaciones('ciudadanos', { resultado: 'PENDIENTE', tamano: 1 }, s)), total(adminService.verificaciones('abogados', { resultado: 'PENDIENTE', tamano: 1 }, s))]).then(([a, b]) => a + b)} />
+      <Pendiente titulo="Cuentas suspendidas" detalle="Pueden rehabilitarse desde Estados de cuenta." destino="/admin/usuarios?estado=SUSPENDIDO" accion="Ver suspendidas"
+        consultar={s => Promise.all([total(adminService.ciudadanos({ estado: 'SUSPENDIDO', tamano: 1 }, s)), total(adminService.abogados({ estado: 'SUSPENDIDO', tamano: 1 }, s))]).then(([a, b]) => a + b)} />
+      <Pendiente titulo="Valoraciones publicadas" detalle="Revisá los comentarios de los ciudadanos." destino="/admin/moderacion" accion="Moderar contenido"
+        consultar={s => total(adminService.valoraciones({ estado: 'VISIBLE', tamano: 1 }, s))} />
+    </div>
+  </section>
+}
+
 export function AdminPanel() {
   const ciudadanos = useConsulta<Indicadores>(signal => adminService.indicadores('ciudadanos', signal), [])
   const abogados = useConsulta<Indicadores>(signal => adminService.indicadores('abogados', signal), [])
@@ -78,7 +173,73 @@ export function AdminPanel() {
     </div>
     <div className="admin-grid-2"><Distribucion titulo="Ciudadanos" recurso={ciudadanos} /><Distribucion titulo="Abogados" recurso={abogados} /></div>
     <p className="admin-footnote">{consultado ? `Datos consultados el ${fecha(consultado)}.` : ' '} Cada servicio informa sus cuentas por separado; si uno falla, el otro se sigue mostrando.</p>
-    <div className="admin-shortcuts"><Link className="btn btn-secondary btn-sm" to="/admin/abogados">Ver abogados registrados</Link><Link className="btn btn-secondary btn-sm" to="/admin/usuarios?estado=SUSPENDIDO">Ver cuentas suspendidas</Link><Link className="btn btn-secondary btn-sm" to="/admin/identidad?resultado=PENDIENTE">Verificaciones pendientes</Link></div>
+    <Atencion />
+  </>
+}
+
+/* ───────────────────────── 3.4.2.2 · Gestión de ciudadanos ───────────────────────── */
+
+type Ciudadano = { id: number; nombre: string | null; apellido: string | null; estadoCuenta: string; estadoIdentidad: string | null }
+type CiudadanoDetalle = Ciudadano & { correoConfirmado: boolean; estadoSesion: string; inicioVerificacion: string | null; ultimaConsulta: string | null }
+
+function FichaCiudadano({ id, cerrar, soloLectura }: { id: number; cerrar: () => void; soloLectura: boolean }) {
+  const detalle = useConsulta<CiudadanoDetalle>(signal => adminService.detalleCiudadano(id, signal), [id])
+  const historial = useConsulta<Movimiento[]>(signal => adminService.historial('ciudadanos', id, signal), [id])
+  const [mensaje, setMensaje] = useState('')
+  const d = detalle.datos
+  return <Modal title={d ? `Ficha de ${nombreCompleto(d)}` : 'Ficha del ciudadano'} onClose={cerrar} wide>
+    {detalle.cargando && !d && <p role="status">Cargando ficha…</p>}
+    {detalle.error && <ErrorConsulta mensaje={detalle.error} reintentar={detalle.recargar} />}
+    {d && <div className="admin-ficha">
+      <div className="admin-ficha-badges"><EstadoBadge tipo="cuenta" valor={d.estadoCuenta} /><span>Identidad: <EstadoBadge tipo="identidad" valor={d.estadoIdentidad} /></span></div>
+      <dl className="admin-dl">{([
+        ['Nombre', d.nombre || 'No registrado'], ['Apellido', d.apellido || 'No registrado'],
+        ['Correo confirmado', d.correoConfirmado ? 'Sí' : 'No'], ['Estado de la cuenta', etiqueta('cuenta', d.estadoCuenta)],
+        ['Verificación en Didit', etiqueta('sesion', d.estadoSesion)], ['Inicio de la verificación', fecha(d.inicioVerificacion)],
+        ['Última actualización del proveedor', fecha(d.ultimaConsulta)],
+      ] as const).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+      <p className="admin-footnote">Por seguridad no se muestran DNI, correo, teléfono, domicilio, fecha de nacimiento, contraseñas ni datos biométricos.</p>
+      <h3 className="admin-subtitle">Historial administrativo</h3>
+      <Historial recurso={historial} />
+      {mensaje && <p role="status" className="admin-alert admin-alert--success">{mensaje}</p>}
+      <div className="admin-ficha-actions">
+        <Link className="btn btn-secondary btn-sm" to={`/admin/identidad?tipo=ciudadanos&id=${d.id}`} onClick={cerrar}>Ver verificación de identidad</Link>
+        {!soloLectura && <AccionCuenta tipo="ciudadanos" cuenta={d} actualizado={r => { setMensaje(r); detalle.recargar(); historial.recargar() }} />}
+      </div>
+    </div>}
+  </Modal>
+}
+
+export function AdminCiudadanos({ soloLectura = false }: { soloLectura?: boolean }) {
+  const vacios = { q: '', estado: '', identidad: '', tamano: 20 }
+  const [formulario, setFormulario] = useState(vacios)
+  const [filtros, setFiltros] = useState({ ...vacios, pagina: 0 })
+  const [seleccion, setSeleccion] = useState<number | null>(null)
+  const lista = useConsulta<Listado<Ciudadano>>(signal => adminService.ciudadanos(filtros, signal), [filtros])
+  return <>
+    <div className="admin-section-head"><div><h2>Ciudadanos registrados</h2><p className="ui-muted">Buscá por nombre o apellido y filtrá por el estado de la cuenta o de la verificación de identidad.</p></div></div>
+    <form className="card admin-filters" role="search" onSubmit={e => { e.preventDefault(); setFiltros({ ...formulario, pagina: 0 }) }}>
+      <label className="admin-filters-search">Nombre o apellido<input className="field w-full" maxLength={100} placeholder="Ej.: Fernández" value={formulario.q} onChange={e => setFormulario({ ...formulario, q: e.target.value })} /></label>
+      <label>Estado de cuenta<select className="field w-full" value={formulario.estado} onChange={e => setFormulario({ ...formulario, estado: e.target.value })}><option value="">Todos</option>{ESTADOS_CUENTA.map(v => <option key={v} value={v}>{etiqueta('cuenta', v)}</option>)}</select></label>
+      <label>Identidad<select className="field w-full" value={formulario.identidad} onChange={e => setFormulario({ ...formulario, identidad: e.target.value })}><option value="">Todos</option>{RESULTADOS_CIUDADANO.map(v => <option key={v} value={v}>{etiqueta('identidad', v)}</option>)}</select></label>
+      <label>Resultados por página<select className="field w-full" value={formulario.tamano} onChange={e => setFormulario({ ...formulario, tamano: Number(e.target.value) })}>{[10, 20, 50].map(n => <option key={n}>{n}</option>)}</select></label>
+      <div className="admin-filters-actions"><button className="btn btn-primary" type="submit"><Icon name="search" />Buscar</button><button className="btn btn-secondary" type="button" onClick={() => { setFormulario(vacios); setFiltros({ ...vacios, pagina: 0 }) }}>Limpiar</button></div>
+    </form>
+    {lista.cargando && <p role="status">Cargando ciudadanos…</p>}
+    {lista.error && <ErrorConsulta mensaje={lista.error} reintentar={lista.recargar} />}
+    {lista.datos && !lista.error && <>
+      <p className="admin-count" role="status">{lista.datos.total} {lista.datos.total === 1 ? 'ciudadano encontrado' : 'ciudadanos encontrados'}</p>
+      {!lista.datos.contenido.length ? <SinResultados>No se encontraron ciudadanos que coincidan con los criterios ingresados.</SinResultados> : <div className="admin-table-wrap"><table className="admin-table"><caption className="sr-only">Ciudadanos registrados</caption>
+        <thead><tr>{['Ciudadano', 'Cuenta', 'Identidad', ''].map(c => <th key={c} scope="col">{c}</th>)}</tr></thead>
+        <tbody>{lista.datos.contenido.map(c => <tr key={c.id}>
+          <td data-label="Ciudadano"><strong>{nombreCompleto(c)}</strong></td>
+          <td data-label="Cuenta"><EstadoBadge tipo="cuenta" valor={c.estadoCuenta} /></td>
+          <td data-label="Identidad"><EstadoBadge tipo="identidad" valor={c.estadoIdentidad} /></td>
+          <td><button type="button" className="btn btn-secondary btn-sm" onClick={() => setSeleccion(c.id)}>Ver ficha<span className="sr-only"> de {nombreCompleto(c)}</span></button></td>
+        </tr>)}</tbody></table></div>}
+      <Paginacion pagina={filtros.pagina} paginas={lista.datos.paginas} cambiar={pagina => setFiltros({ ...filtros, pagina })} />
+    </>}
+    {seleccion !== null && <FichaCiudadano id={seleccion} soloLectura={soloLectura} cerrar={() => { setSeleccion(null); lista.recargar() }} />}
   </>
 }
 
@@ -109,6 +270,7 @@ function FichaAbogado({ id, cerrar, soloLectura }: { id: number; cerrar: () => v
       {mensaje && <p role="status" className="admin-alert admin-alert--success">{mensaje}</p>}
       <div className="admin-ficha-actions">
         <Link className="btn btn-secondary btn-sm" to={`/admin/identidad?tipo=abogados&id=${d.id}`} onClick={cerrar}>Ver verificación de identidad</Link>
+        {!soloLectura && <Link className="btn btn-secondary btn-sm" to={`/admin/matriculas?id=${d.id}`} onClick={cerrar}>{d.estadoMatricula === 'PENDIENTE_REVISION' ? 'Revisar matrícula' : 'Ver matrícula'}</Link>}
         {!soloLectura && <AccionCuenta tipo="abogados" cuenta={d} actualizado={r => { setMensaje(r); detalle.recargar(); historial.recargar() }} />}
       </div>
     </div>}

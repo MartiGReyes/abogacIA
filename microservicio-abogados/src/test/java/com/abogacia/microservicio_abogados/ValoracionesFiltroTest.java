@@ -29,7 +29,8 @@ class ValoracionesFiltroTest {
     @Test void usaElMismoDiaLocalParaPromedioCantidadYListadoAnonimo(){
         Timestamp inicio=Timestamp.from(Instant.parse("2020-01-02T03:00:00Z"));
         Timestamp fin=Timestamp.from(Instant.parse("2020-01-03T03:00:00Z"));
-        String filtro=" where c.id_abogado=? and v.creado_en>=? and v.creado_en<?";
+        // Las valoraciones ocultas por moderación quedan fuera del promedio, la cantidad y el listado.
+        String filtro=" where c.id_abogado=? and not v.oculta and v.creado_en>=? and v.creado_en<?";
         when(jdbc.queryForObject(anyString(),eq(Long.class),eq(17L))).thenReturn(1L);
         when(jdbc.queryForMap(contains(filtro),eq(17L),eq(inicio),eq(fin)))
             .thenReturn(Map.of("cantidad",0L,"promedio",0));
@@ -55,6 +56,7 @@ class ValoracionesFiltroTest {
         when(jdbc.queryForObject(anyString(),eq(Long.class),eq(17L))).thenReturn(1L);
         when(jdbc.queryForMap(anyString(),eq(17L))).thenReturn(Map.of("cantidad",0L,"promedio",0));
         controller.publicas(17,"antiguas");
-        verify(jdbc).query(endsWith("where c.id_abogado=? order by v.creado_en asc,v.id_contacto asc"),any(RowMapper.class),eq(17L));
+        verify(jdbc).queryForMap(contains("where c.id_abogado=? and not v.oculta"),eq(17L));
+        verify(jdbc).query(endsWith("where c.id_abogado=? and not v.oculta order by v.creado_en asc,v.id_contacto asc"),any(RowMapper.class),eq(17L));
     }
 }

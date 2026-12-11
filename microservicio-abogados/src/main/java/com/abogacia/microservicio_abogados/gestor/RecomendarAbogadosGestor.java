@@ -47,7 +47,7 @@ public class RecomendarAbogadosGestor {
             .filter(a -> a.getNroMatricula() != null && a.getColegioProfesional() != null && a.getProvincia() != null)
             .filter(a -> filtro == null || a.getEspecialidades().stream().anyMatch(e -> normalizar(e).equals(filtro)))
             // Reuse the live padron check used for login; never upgrade stored verification flags.
-            .filter(a -> matriculas.validar(a.getNroMatricula(), a.getDni(), a.getColegioProfesional(), a.getProvincia())
+            .filter(a -> matriculas.validar(a)
                 == ValidarMatricula.Resultado.VALIDADA)
             .limit(limite)
             .map(a -> new AbogadoPublico(a.getIdAbogado(), a.getNombre(), a.getApellido(),

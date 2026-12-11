@@ -89,3 +89,40 @@ test('US34/US35/US37: ficha, historial y verificaciones apuntan al servicio corr
     assert.throws(() => api.historial('admin', 1), /identificador/);
     assert.throws(() => api.verificaciones('otros'), /inválido/);
 });
+
+test('3.4.2.2/3.4.2.4/3.4.2.6: ficha de ciudadano, revisión de matrícula y moderación', async () => {
+    const calls = [];
+    const api = crearServicioAdmin({ ciudadanos: 'http://c', abogados: 'http://a',
+        solicitar: async (url, options) => { calls.push({ url, options }); return Response.json({ id: 1 }); },
+    });
+    await api.detalleCiudadano(5);
+    await api.ciudadanos({ identidad: 'SIN_RESULTADO' });
+    await api.matricula(7);
+    await api.revisarMatricula(7, 'APROBAR', '', true);
+    await api.revisarMatricula(7, 'RECHAZAR', '  Otra persona en el padrón  ', true);
+    await api.valoraciones({ q: 'estafa', estado: 'OCULTA', token: 'NO' });
+    await api.moderar(3, 'ocultar', 'Lenguaje ofensivo', true);
+    await api.moderar(3, 'restaurar', 'ignorado', true);
+    assert.equal(calls[0].url, 'http://c/api/admin/ciudadanos/5');
+    assert.equal(new URL(calls[1].url).searchParams.get('identidad'), 'SIN_RESULTADO');
+    assert.equal(calls[2].url, 'http://a/api/admin/abogados/7/matricula');
+    assert.deepEqual(JSON.parse(calls[3].options.body), { confirmacion: true, decision: 'APROBAR', motivo: null });
+    assert.deepEqual(JSON.parse(calls[4].options.body), { confirmacion: true, decision: 'RECHAZAR', motivo: 'Otra persona en el padrón' });
+    assert.equal(calls[4].options.method, 'POST');
+    const v = new URL(calls[5].url);
+    assert.equal(v.pathname, '/api/admin/abogados/valoraciones');
+    assert.equal(v.searchParams.get('estado'), 'OCULTA'); assert.equal(v.searchParams.has('token'), false);
+    assert.equal(calls[6].url, 'http://a/api/admin/abogados/valoraciones/3/ocultar');
+    assert.deepEqual(JSON.parse(calls[7].options.body), { confirmacion: true, motivo: null });
+    assert.throws(() => api.revisarMatricula(7, 'RECHAZAR', 'no', true), /motivo/);
+    assert.throws(() => api.revisarMatricula(7, 'APROBAR', '', false), /Confirmá/);
+    assert.throws(() => api.moderar(3, 'ocultar', '', true), /motivo/);
+    assert.throws(() => api.moderar('3/../x', 'ocultar', 'Motivo válido', true), /inválido/);
+    assert.equal(calls.length, 8);
+});
+
+test('errores de revisión y moderación usan mensajes propios sin exponer el backend', async () => {
+    const api = crearServicioAdmin({ solicitar: async () => new Response('SECRET', { status: 409 }) });
+    await assert.rejects(api.revisarMatricula(7, 'APROBAR', '', true), e => /padrón ya determina/.test(e.message) && !e.message.includes('SECRET'));
+    await assert.rejects(api.moderar(3, 'restaurar', '', true), e => /ya estaba/.test(e.message) && !e.message.includes('SECRET'));
+});
