@@ -4,7 +4,7 @@ import { Icon, Modal } from '../product/UI'
 import { adminService } from '../services/adminService.js'
 import { ESTADOS_CUENTA, ErrorConsulta, EstadoBadge, Historial, Paginacion, SinResultados, etiqueta, nombreCompleto, useConsulta, type Movimiento, type Tipo } from './adminComun'
 
-type Cuenta = { id: number; nombre: string | null; apellido: string | null; estadoCuenta: string }
+type Cuenta = { id: number; nombre: string | null; apellido: string | null; estadoCuenta: string; registroCompleto?: boolean }
 type Listado = { contenido: Cuenta[]; total: number; paginas: number }
 type Resumen = { matriculasAlmacenadas: number; filas: number; versiones: string[] }
 type Importacion = { filas: number; matriculas: number; retiradas: number; versionArchivo: string }

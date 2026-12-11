@@ -7,11 +7,11 @@ import { adminService, puedeAdministrar } from '../services/adminService.js'
 import { AccionCuenta } from './AdminGestion'
 import {
   ESTADOS_CUENTA, ESTADOS_MATRICULA, RESULTADOS_IDENTIDAD, ErrorConsulta, EstadoBadge, Historial, Paginacion, SinResultados,
-  RESULTADOS_CIUDADANO, datosSesion, etiqueta, fecha, fechaCorta, nombreCompleto, useConsulta, type Movimiento, type Recurso, type Tipo,
+  RESULTADOS_CIUDADANO, RegistroSinTerminar, datosSesion, etiqueta, fecha, fechaCorta, nombreCompleto, useConsulta, type Movimiento, type Recurso, type Tipo,
 } from './adminComun'
 
-type Indicadores = { total: number; porEstado: { estado: string; cantidad: number }[]; consultadoEn: string }
-type Fila = { id: number; nombre: string | null; apellido: string | null; nroMatricula: string | null; especialidades: string[]; estadoCuenta: string; estadoIdentidad: string | null; estadoMatricula: string | null; matriculaVerificada: boolean | null; fechaRegistro: string | null }
+type Indicadores = { total: number; porEstado: { estado: string; cantidad: number }[]; consultadoEn: string; sinTerminar?: number }
+type Fila = { id: number; nombre: string | null; apellido: string | null; nroMatricula: string | null; especialidades: string[]; registroCompleto?: boolean; estadoCuenta: string; estadoIdentidad: string | null; estadoMatricula: string | null; matriculaVerificada: boolean | null; fechaRegistro: string | null }
 type Listado<T> = { contenido: T[]; pagina: number; tamano: number; total: number; paginas: number }
 type Detalle = Omit<Fila, 'fechaRegistro'> & { colegioProfesional: string | null; provincia: string | null; localidad: string | null; aniosExperiencia: number | null; correoConfirmado: boolean | null; fechaRegistro: string | null }
 type Identidad = { id: number; estadoCuenta: string; estadoIdentidad: string; estadoSesion: string; inicio: string | null; ultimaConsulta: string | null; consentimientoFecha: string | null }
@@ -182,7 +182,8 @@ export function AdminPanel() {
       <button type="button" className="btn btn-secondary btn-sm" onClick={() => { ciudadanos.recargar(); abogados.recargar() }} disabled={ciudadanos.cargando || abogados.cargando}>Actualizar datos</button></div>
     <div className="admin-kpis" aria-label="Resumen general">
       <Kpi titulo="Ciudadanos registrados" valor={ciudadanos.datos ? ciudadanos.datos.total : '—'} />
-      <Kpi titulo="Abogados registrados" valor={abogados.datos ? abogados.datos.total : '—'} />
+      <Kpi titulo="Abogados registrados" valor={abogados.datos ? abogados.datos.total : '—'}
+        detalle={abogados.datos?.sinTerminar ? `+ ${abogados.datos.sinTerminar} ${abogados.datos.sinTerminar === 1 ? 'registro sin terminar' : 'registros sin terminar'}` : undefined} />
       <Kpi titulo="Cuentas activas" valor={valor(suma('REGISTRADO'))} tono="success" detalle="Ciudadanos y abogados" />
       <Kpi titulo="Pendientes" valor={valor(suma('PENDIENTE'))} tono="warning" detalle="Registro sin completar" />
       <Kpi titulo="Suspendidas" valor={valor(suma('SUSPENDIDO'))} tono="error" detalle="Acceso bloqueado" />
@@ -271,7 +272,8 @@ function FichaAbogado({ id, cerrar, soloLectura }: { id: number; cerrar: () => v
     {detalle.cargando && !d && <p role="status">Cargando ficha…</p>}
     {detalle.error && <ErrorConsulta mensaje={detalle.error} reintentar={detalle.recargar} />}
     {d && <div className="admin-ficha">
-      <div className="admin-ficha-badges"><EstadoBadge tipo="cuenta" valor={d.estadoCuenta} /><span>Identidad: <EstadoBadge tipo="identidad" valor={d.estadoIdentidad} /></span><span>Matrícula: <EstadoBadge tipo="matricula" valor={d.estadoMatricula} /></span></div>
+      <div className="admin-ficha-badges"><EstadoBadge tipo="cuenta" valor={d.estadoCuenta} />{d.registroCompleto === false && <RegistroSinTerminar />}<span>Identidad: <EstadoBadge tipo="identidad" valor={d.estadoIdentidad} /></span><span>Matrícula: <EstadoBadge tipo="matricula" valor={d.estadoMatricula} /></span></div>
+      {d.registroCompleto === false && <p className="admin-alert admin-alert--warning">Esta persona inició el alta como abogado pero no la terminó: todavía no creó su contraseña ni cargó sus datos profesionales. No puede iniciar sesión ni aparecer en búsquedas. Si vuelve a registrarse con el mismo DNI, retoma este registro.</p>}
       <dl className="admin-dl">{([
         ['Nombre', d.nombre || 'No registrado'], ['Apellido', d.apellido || 'No registrado'],
         ['Matrícula profesional', d.nroMatricula || 'No registrada'], ['Colegio', d.colegioProfesional || 'No registrado'],
@@ -317,7 +319,7 @@ export function AdminAbogados({ soloLectura = false }: { soloLectura?: boolean }
       {!lista.datos.contenido.length ? <SinResultados>No se encontraron abogados que coincidan con los criterios ingresados.</SinResultados> : <div className="admin-table-wrap"><table className="admin-table"><caption className="sr-only">Abogados registrados</caption>
         <thead><tr>{['Abogado', 'Matrícula', 'Especialidades', 'Cuenta', 'Identidad', 'Registro', ''].map(c => <th key={c} scope="col">{c}</th>)}</tr></thead>
         <tbody>{lista.datos.contenido.map(a => <tr key={a.id}>
-          <td data-label="Abogado"><strong>{nombreCompleto(a)}</strong></td>
+          <td data-label="Abogado"><strong>{nombreCompleto(a)}</strong>{a.registroCompleto === false && <><br /><RegistroSinTerminar /></>}</td>
           <td data-label="Matrícula">{a.nroMatricula || '—'}<br /><EstadoBadge tipo="matricula" valor={a.estadoMatricula} /></td>
           <td data-label="Especialidades">{a.especialidades?.length ? a.especialidades.join(', ') : <span className="ui-muted">No registradas</span>}</td>
           <td data-label="Cuenta"><EstadoBadge tipo="cuenta" valor={a.estadoCuenta} /></td>

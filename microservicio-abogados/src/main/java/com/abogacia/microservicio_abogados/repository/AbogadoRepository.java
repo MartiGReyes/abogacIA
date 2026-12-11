@@ -8,8 +8,10 @@ import java.util.Optional;
 public interface AbogadoRepository extends JpaRepository<AbogadoRegistrado, Long> {
 
     interface ConteoEstado { String getEstado(); long getCantidad(); }
-    @org.springframework.data.jpa.repository.Query("select coalesce(e.nombreEstado, 'SIN_ESTADO') as estado, count(a) as cantidad from AbogadoRegistrado a left join a.estado e group by e.nombreEstado")
+    // Solo cuentas creadas: un registro sin contraseña es una solicitud que todavía no terminó el alta.
+    @org.springframework.data.jpa.repository.Query("select coalesce(e.nombreEstado, 'SIN_ESTADO') as estado, count(a) as cantidad from AbogadoRegistrado a left join a.estado e where a.contrasenaHash is not null group by e.nombreEstado")
     java.util.List<ConteoEstado> contarPorEstadoAdmin();
+    long countByContrasenaHashIsNull();
 
     @org.springframework.data.jpa.repository.Query(value = """
         select a from AbogadoRegistrado a left join fetch a.estado e

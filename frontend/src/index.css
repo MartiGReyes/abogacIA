@@ -997,6 +997,7 @@ input.text-sm, select.text-sm, textarea.text-sm { font-size: 1rem; }
 .admin-denied-card p { color: var(--color-muted); margin: 0 0 1.5rem; line-height: 1.6; }
 .admin-denied-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem; }
 .admin-denied-actions .btn { min-height: 2.75rem; }
+.admin-incomplete { margin-top: .3rem; cursor: help; }
 .admin-no-actions { display: inline-flex; align-items: center; gap: .4rem; min-height: 2.25rem; padding: .35rem .75rem; border: 1px dashed var(--color-line-strong); border-radius: .55rem; background: var(--color-cream-50); color: var(--color-muted); font-size: .8125rem; font-weight: 600; white-space: nowrap; cursor: help; }
 .admin-no-actions svg { width: .95rem; height: .95rem; flex: none; }
 /* Menú del administrador (3.4.2.7 / 3.4.2.8) */

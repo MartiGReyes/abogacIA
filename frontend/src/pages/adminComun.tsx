@@ -19,7 +19,7 @@ const ETIQUETAS: Record<string, Record<string, [string, Tono]>> = {
   matricula: {
     VALIDADA: ['Validada', 'success'], INEXISTENTE: ['No figura en el padrón', 'error'], INACTIVA: ['Inactiva', 'error'],
     DNI_DISTINTO: ['DNI no coincide', 'error'], PENDIENTE_REVISION: ['Revisión pendiente', 'warning'],
-    RECHAZADA: ['Rechazada en revisión', 'error'],
+    RECHAZADA: ['Rechazada en revisión', 'error'], SIN_ESTADO: ['Sin matrícula', 'neutral'],
   },
   moderacion: { VISIBLE: ['Publicada', 'success'], OCULTA: ['Oculta', 'error'] },
   sesion: {
@@ -52,8 +52,13 @@ export const fechaCorta = (valor: string | null | undefined) => {
   const [a, m, d] = valor.slice(0, 10).split('-')
   return d && m && a ? `${d}/${m}/${a}` : valor
 }
-export const nombreCompleto = (c: { nombre: string | null; apellido: string | null; id: number }) =>
-  [c.nombre, c.apellido].filter(Boolean).join(' ') || `Cuenta #${c.id}`
+/** Un registro de abogado sin contraseña es un alta que no se terminó: no tiene nombre todavía. */
+export const nombreCompleto = (c: { nombre: string | null; apellido: string | null; id: number; registroCompleto?: boolean }) =>
+  [c.nombre, c.apellido].filter(Boolean).join(' ') || (c.registroCompleto === false ? `Registro sin terminar #${c.id}` : `Cuenta #${c.id}`)
+
+export function RegistroSinTerminar() {
+  return <span className="ui-badge ui-badge--warning admin-incomplete" title="Inició el alta pero no creó su contraseña: no puede iniciar sesión ni aparecer en búsquedas.">Registro sin terminar</span>
+}
 
 /** Ejecuta una consulta cancelable; descarta respuestas tardías al cambiar las dependencias. */
 export function useConsulta<T>(consultar: (signal: AbortSignal) => Promise<T>, deps: DependencyList) {

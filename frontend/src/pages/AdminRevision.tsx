@@ -10,7 +10,7 @@ type Listado<T> = { contenido: T[]; pagina: number; tamano: number; total: numbe
 
 /* ───────────────────────── 3.4.2.4 · Validación de matrículas profesionales ───────────────────────── */
 
-type FilaAbogado = { id: number; nombre: string | null; apellido: string | null; nroMatricula: string | null; especialidades: string[]; estadoCuenta: string; estadoMatricula: string | null; fechaRegistro: string | null }
+type FilaAbogado = { id: number; nombre: string | null; apellido: string | null; registroCompleto?: boolean; nroMatricula: string | null; especialidades: string[]; estadoCuenta: string; estadoMatricula: string | null; fechaRegistro: string | null }
 type Matricula = {
   id: number; nombre: string | null; apellido: string | null; nroMatricula: string | null; colegioProfesional: string | null; provincia: string | null
   estadoCuenta: string; validacionMatricula: string | null; resultadoPadron: string | null; requiereRevision: boolean; motivoRevision: string | null

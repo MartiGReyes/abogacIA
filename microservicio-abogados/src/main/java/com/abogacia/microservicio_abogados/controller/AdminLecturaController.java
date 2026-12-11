@@ -24,7 +24,8 @@ public class AdminLecturaController {
     }
 
     public record Conteo(String estado, long cantidad) {}
-    public record Indicadores(long total, List<Conteo> porEstado, Instant consultadoEn) {}
+    /** total y porEstado cuentan cuentas creadas; sinTerminar son solicitudes de alta abandonadas o en curso. */
+    public record Indicadores(long total, List<Conteo> porEstado, Instant consultadoEn, long sinTerminar) {}
     public record Identidad(Long id, String estadoCuenta, String estadoIdentidad, String estadoSesion,
         Instant inicio, Instant ultimaConsulta, Instant consentimientoFecha) {}
 
@@ -32,7 +33,7 @@ public class AdminLecturaController {
     public ResponseEntity<Indicadores> indicadores() {
         var grupos = cuentas.contarPorEstadoAdmin().stream()
             .map(c -> new Conteo(c.getEstado(), c.getCantidad())).sorted(Comparator.comparing(Conteo::estado)).toList();
-        return lectura(new Indicadores(grupos.stream().mapToLong(Conteo::cantidad).sum(), grupos, Instant.now()));
+        return lectura(new Indicadores(grupos.stream().mapToLong(Conteo::cantidad).sum(), grupos, Instant.now(), cuentas.countByContrasenaHashIsNull()));
     }
 
     @GetMapping("/{id}/identidad")
@@ -49,10 +50,10 @@ public class AdminLecturaController {
     }
 
     public record AbogadoFila(Long id, String nombre, String apellido, String nroMatricula, List<String> especialidades,
-        String estadoCuenta, String estadoIdentidad, String estadoMatricula, Boolean matriculaVerificada, java.time.LocalDate fechaRegistro) {}
+        boolean registroCompleto, String estadoCuenta, String estadoIdentidad, String estadoMatricula, Boolean matriculaVerificada, java.time.LocalDate fechaRegistro) {}
     /** US34: detalle profesional. Sin DNI, correo, teléfono, contraseñas, tokens, URLs de Didit ni documentos. */
     public record AbogadoDetalle(Long id, String nombre, String apellido, String nroMatricula, String colegioProfesional,
-        String provincia, String localidad, List<String> especialidades, Integer aniosExperiencia, String estadoCuenta,
+        String provincia, String localidad, List<String> especialidades, Integer aniosExperiencia, boolean registroCompleto, String estadoCuenta,
         String estadoIdentidad, String estadoMatricula, Boolean matriculaVerificada, Boolean correoConfirmado,
         java.time.LocalDate fechaRegistro) {}
     public record Movimiento(String accion, String estadoAnterior, String estadoResultante, Instant fecha, String administrador, String detalle) {}
@@ -75,7 +76,7 @@ public class AdminLecturaController {
         var resultado = cuentas.buscarAdmin(patron, estado.trim(), identidad.trim(), matricula.trim(),
             PageRequest.of(pagina, tamano, Sort.by("apellido", "nombre", "idAbogado")));
         var filas = resultado.getContent().stream().map(a -> new AbogadoFila(a.getIdAbogado(), a.getNombre(), a.getApellido(),
-            a.getNroMatricula(), especialidades(a),
+            a.getNroMatricula(), especialidades(a), !a.esSolicitud(),
             a.getEstado() == null ? "SIN_ESTADO" : a.getEstado().getNombreEstado(),
             a.getVerificacionDni(), a.getValidacionMatricula(), a.getMatriculaVerificada(), a.getFechaRegistro())).toList();
         return lectura(new Listado(filas, pagina, tamano, resultado.getTotalElements(), resultado.getTotalPages()));
@@ -86,7 +87,7 @@ public class AdminLecturaController {
         if (id == null || id <= 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Identificador inválido.");
         var a = cuentas.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Cuenta no encontrada."));
         return lectura(new AbogadoDetalle(a.getIdAbogado(), a.getNombre(), a.getApellido(), a.getNroMatricula(),
-            a.getColegioProfesional(), a.getProvincia(), a.getLocalidad(), especialidades(a), a.getAniosExperiencia(),
+            a.getColegioProfesional(), a.getProvincia(), a.getLocalidad(), especialidades(a), a.getAniosExperiencia(), !a.esSolicitud(),
             a.getEstado() == null ? "SIN_ESTADO" : a.getEstado().getNombreEstado(), a.getVerificacionDni(),
             a.getValidacionMatricula(), a.getMatriculaVerificada(), a.getCorreoConfirmado(), a.getFechaRegistro()));
     }

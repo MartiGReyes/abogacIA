@@ -148,6 +148,7 @@ class AdminLecturaTest {
         mvc.perform(get(BASE + "/indicadores").header("Authorization", admin()))
             .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
             .andExpect(jsonPath("$.total").value(3)).andExpect(jsonPath("$.porEstado[0].estado").value("REGISTRADO"))
+            .andExpect(jsonPath("$.sinTerminar").value(0))
             .andExpect(jsonPath("$.consultadoEn").exists());
         when(cuentas.contarPorEstadoAdmin()).thenReturn(List.of());
         mvc.perform(get(BASE + "/indicadores").header("Authorization", admin()))
@@ -171,7 +172,7 @@ class AdminLecturaTest {
             .param("estado", "REGISTRADO").param("identidad", "APROBADA").param("matricula", "VALIDADA")
             .param("pagina", "1").param("tamano", "10"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(11)).andExpect(jsonPath("$.paginas").value(2))
-            .andExpect(jsonPath("$.contenido[0].length()").value(10))
+            .andExpect(jsonPath("$.contenido[0].length()").value(11)).andExpect(jsonPath("$.contenido[0].registroCompleto").value(true))
             .andExpect(jsonPath("$.contenido[0].id").value(7)).andExpect(jsonPath("$.contenido[0].estadoMatricula").value("VALIDADA"))
             .andExpect(jsonPath("$.contenido[0].dni").doesNotExist()).andReturn().getResponse().getContentAsString();
         assertFalse(body.contains("SECRET")); assertFalse(body.contains("private@example.com"));
@@ -224,6 +225,17 @@ class AdminLecturaTest {
         mvc.perform(get(BASE + "/verificaciones").header("Authorization", admin()).param("resultado", "MANUAL")).andExpect(status().isBadRequest());
         mvc.perform(post(BASE + "/verificaciones").header("Authorization", admin())).andExpect(status().isForbidden());
         mvc.perform(get(BASE + "/verificaciones").header("Authorization", "Bearer " + token("ABOGADO", false, false))).andExpect(status().isForbidden());
+    }
+
+    @Test void unfinishedRegistrationsAreFlaggedAndCountedApart() throws Exception {
+        var solicitud = cuenta(); solicitud.setContrasenaHash(null); solicitud.setNombre(null); solicitud.setApellido(null);
+        when(cuentas.findById(7L)).thenReturn(Optional.of(solicitud));
+        mvc.perform(get(BASE + "/7").header("Authorization", admin())).andExpect(status().isOk())
+            .andExpect(jsonPath("$.registroCompleto").value(false)).andExpect(jsonPath("$.nroMatricula").isEmpty());
+        when(cuentas.contarPorEstadoAdmin()).thenReturn(List.of());
+        when(cuentas.countByContrasenaHashIsNull()).thenReturn(2L);
+        mvc.perform(get(BASE + "/indicadores").header("Authorization", admin())).andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(0)).andExpect(jsonPath("$.sinTerminar").value(2));
     }
 
     @Test void administrationDoesNotRegisterInTheIsolatedRecommendationsProfile() {
