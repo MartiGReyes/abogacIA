@@ -22,7 +22,11 @@ export default defineConfig(({ mode }) => {
     },
   }] : [])],
   server: { host: '127.0.0.1', port: 5173, strictPort: true, proxy: {
-    ...(env.ABOGACIA_DEV_API_URL ? { '/api': { target: env.ABOGACIA_DEV_API_URL, changeOrigin: false, timeout: 75000 } } : {}),
+    // ABOGACIA_DEV_API_REMOTO=true: probar el frontend local contra un servidor publicado (por ejemplo producción).
+    // El proxy se presenta con el dominio del servidor y sin Origin, como una petición del mismo sitio.
+    ...(env.ABOGACIA_DEV_API_URL ? { '/api': { target: env.ABOGACIA_DEV_API_URL, timeout: 75000, secure: true,
+      changeOrigin: env.ABOGACIA_DEV_API_REMOTO === 'true',
+      ...(env.ABOGACIA_DEV_API_REMOTO === 'true' ? { configure: proxy => proxy.on('proxyReq', req => req.removeHeader('origin')) } : {}) } } : {}),
     '/api/lexi/orientacion': {
       target, changeOrigin: true, timeout: 65000, proxyTimeout: 65000,
       rewrite: () => webhook,
