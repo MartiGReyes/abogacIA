@@ -265,7 +265,7 @@ function ContactForm({ lawyer, seed, lexi, navigate }: { lawyer: Lawyer; seed: s
   }
   if (prepared)
     return (
-      <Modal title="Mensaje preparado" onClose={() => store.setContact(null)}>
+      <Modal title="Mensaje preparado" onClose={() => store.setContact(null)} large>
         <div className="success-state">
           <span className="success-mark">
             <Icon name="check" />
@@ -295,7 +295,7 @@ function ContactForm({ lawyer, seed, lexi, navigate }: { lawyer: Lawyer; seed: s
       </Modal>
     )
   return (
-    <Modal title={t("contact.title", { name: lawyer.name })} onClose={() => !sending && store.setContact(null)}>
+    <Modal title={t("contact.title", { name: lawyer.name })} onClose={() => !sending && store.setContact(null)} large>
       <div className="contact-summary">
         <FotoPerfil initials={lawyer.initials} id={lawyer.perfil.idAbogado} />
         <div>
@@ -564,7 +564,7 @@ export function ProductOverlays({ navigate }: { navigate: (p: Page) => void }) {
   return (
     <>
       {store.chatOpen && (
-        <Modal title={t("public.legalGuidanceWithLexi")} onClose={() => store.setChatOpen(false)}>
+        <Modal title={t("public.legalGuidanceWithLexi")} onClose={() => store.setChatOpen(false)} large>
           <LexiPanel />
         </Modal>
       )}

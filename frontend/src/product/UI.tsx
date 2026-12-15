@@ -183,11 +183,13 @@ export function Modal({
   children,
   onClose,
   wide = false,
+  large = false,
 }: {
   title: string
   children: ReactNode
   onClose: () => void
   wide?: boolean
+  large?: boolean
 }) {
   const dialog = useRef<HTMLDivElement>(null),
     closeRef = useRef(onClose),
@@ -258,7 +260,7 @@ export function Modal({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`ui-modal ${wide ? "ui-modal--wide" : ""}`}
+        className={`ui-modal ${wide ? "ui-modal--wide" : ""} ${large ? "ui-modal--large" : ""}`}
       >
         <header className="ui-modal-header">
           <h2 id={titleId} className="ui-heading ui-heading--2">

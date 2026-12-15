@@ -1,4 +1,4 @@
-import { FotoPerfil, FotoPerfilEditor } from './FotoPerfil'
+import { FotoPerfil } from './FotoPerfil'
 import { Estadisticas } from "./Estadisticas"
 import { SolicitudesPanel } from "./Solicitudes"
 import { t, uiText, formatNumber } from "../i18n/core"
@@ -87,7 +87,6 @@ export function Dashboard({ section = "dashboard", navigate }: { section?: Secti
         </div>
 
       </div>
-      {section === "dashboard" && p && <FotoPerfilEditor initials={(p.nombre[0] + p.apellido[0]).toUpperCase()} />}
       {p?.cuentaPrueba && (
         <div className="demo-notice">
           <Icon name="shield" />

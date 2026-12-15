@@ -118,7 +118,7 @@ export function AdminPadron() {
   const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
   return <>
     <div className="admin-section-head"><div><h2>Actualizar padrón profesional</h2>
-      <p className="ui-muted">Cargá el Excel (.xlsx, hasta 8 MiB) del padrón del Colegio de Abogados de Río Tercero, con sus hojas Hoja1 a Hoja5. No se admiten formatos de otros colegios.</p></div></div>
+      <p className="ui-muted">Cargá el Excel (.xlsx, hasta 8 MiB) del padrón del Colegio de Abogados de Córdoba (Capital), con sus hojas Hoja1 a Hoja5. No se admiten formatos de otros colegios.</p></div></div>
     <section className="card admin-padron-estado" aria-label="Estado del padrón">
       <h3>Padrón vigente</h3>
       {cargando && <p role="status">Consultando padrón…</p>}

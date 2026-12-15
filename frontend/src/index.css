@@ -217,6 +217,9 @@ tfoot td { background: #faf9f5; color: var(--color-muted); font-size: .8125rem; 
 .ui-modal-backdrop { position: fixed; inset: 0; z-index: 100; background: #07112688; backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; padding: 1.5rem; }
 .ui-modal { width: 100%; max-width: 41rem; max-height: 92dvh; background: var(--color-cream-50); border-radius: 1.1rem; box-shadow: 0 24px 100px #07112644; display: flex; flex-direction: column; overflow: hidden; outline: none; }
 .ui-modal--wide { max-width: 65rem; }
+/* Lexi y el formulario de contacto: más espacio en pantallas grandes. */
+.ui-modal--large { max-width: min(56rem, 94vw); max-height: 94dvh; }
+@media (min-width: 768px) { .ui-modal--large .lexi-panel { height: min(80dvh, 58rem); } }
 .ui-modal-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.15rem 1.7rem; border-bottom: 1px solid var(--color-line); background: white; flex-shrink: 0; }
 .ui-modal-header .ui-heading { font-size: 1.35rem; }
 .ui-modal-content { padding: 1.7rem; overflow: auto; overscroll-behavior: contain; min-height: 0; }
@@ -308,6 +311,7 @@ input.text-sm, select.text-sm, textarea.text-sm { font-size: 1rem; }
 .recommendation img { width: 3rem; height: 3rem; object-fit: cover; border-radius: .5rem; }
 .recommendation small { display: block; color: var(--color-muted); font-size: .75rem; line-height: 1.4; margin-block: .35rem; }
 .recommendation p, .recommendation .ui-button { grid-column: 1 / -1; font-size: .8125rem; line-height: 1.5; }
+.recommendation .action-row { grid-column: 1 / -1; margin-top: .25rem; }
 .recommendation .ui-badge { margin-top: .4rem; font-size: .7rem; }
 .lexi-suggestions { display: flex; flex-wrap: wrap; gap: .4rem; margin-block: .5rem; }
 .lexi-suggestions .ui-button { padding: .5rem .7rem; min-height: 2.75rem; font-size: .8125rem; font-weight: 400; }
